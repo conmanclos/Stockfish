@@ -132,11 +132,14 @@ class UciProcess:
         return True
 
     def analyze(self, fen: str, multipv: int, movetime_ms: int,
-                threads: int, hash_mb: int) -> EngineResult:
+                threads: int, hash_mb: int, custom_options: dict[str, str] | None = None) -> EngineResult:
         self.set_option("Threads", threads)
         self.set_option("Hash", hash_mb)
         self.set_option("MultiPV", multipv)
         self.set_option("UCI_ShowWDL", True)
+        for option_name, option_value in (custom_options or {}).items():
+            if not self.set_option(option_name, option_value):
+                raise EngineError(f"{self.name}: requested UCI option {option_name!r} is not advertised")
         self.send("ucinewgame")
         self.send("isready")
         self.until(lambda line: line == "readyok")
@@ -283,6 +286,15 @@ def aggregate(results: Iterable[EngineResult]) -> list[dict]:
     ]
 
 
+def parse_engine_option(spec: str) -> tuple[str, str, str]:
+    if ":" not in spec or "=" not in spec:
+        raise argparse.ArgumentTypeError("engine option must be ENGINE:OPTION=VALUE")
+    engine_name, setting = spec.split(":", 1)
+    option_name, value = setting.split("=", 1)
+    if not engine_name.strip() or not option_name.strip():
+        raise argparse.ArgumentTypeError("engine and option names must be non-empty")
+    return engine_name.strip(), option_name.strip(), value
+
 def parse_engine(spec: str) -> tuple[str, str]:
     if "=" not in spec:
         raise argparse.ArgumentTypeError("engine must be NAME=/path/to/uci-engine")
@@ -297,6 +309,8 @@ def main() -> int:
     parser.add_argument("--fen", required=True, help="Position in FEN notation")
     parser.add_argument("--engine", action="append", type=parse_engine, required=True,
                         metavar="NAME=PATH", help="Repeat for each independent UCI engine")
+    parser.add_argument("--engine-option", action="append", type=parse_engine_option, default=[],
+                        metavar="ENGINE:OPTION=VALUE", help="Set an advertised UCI option for one engine")
     parser.add_argument("--multipv", type=int, default=5)
     parser.add_argument("--total-budget-ms", type=int, default=1500,
                         help="Total engine search time, split evenly across configured engines")
@@ -315,6 +329,12 @@ def main() -> int:
     names = [name for name, _ in args.engine]
     if len(names) != len(set(names)):
         parser.error("engine names must be unique")
+    unknown_option_engines = sorted({name for name, _, _ in args.engine_option} - set(names))
+    if unknown_option_engines:
+        parser.error("engine options refer to unknown engines: " + ", ".join(unknown_option_engines))
+    options_by_engine: dict[str, dict[str, str]] = {}
+    for name, option_name, option_value in args.engine_option:
+        options_by_engine.setdefault(name, {})[option_name] = option_value
     if args.total_budget_ms < len(args.engine):
         parser.error("total-budget-ms must be at least the number of configured engines")
     per_engine_ms = args.total_budget_ms // len(args.engine)
@@ -335,7 +355,7 @@ def main() -> int:
         try:
             with UciProcess(name, resolved, args.timeout) as engine:
                 result = engine.analyze(args.fen, args.multipv, per_engine_ms,
-                                        args.threads, args.hash_mb)
+                                        args.threads, args.hash_mb, options_by_engine.get(name, {}))
             validate_result(result, board)
             results.append(result)
         except (EngineError, OSError) as exc:
