@@ -13,6 +13,7 @@ from research.run_strength_test import build_command
 from research.run_suite import load_epd_positions, summarize_positions
 from research.verify_candidate_union import collect_candidates, summarize as summarize_candidate_union
 from research.compare_baselines import compare as compare_baselines
+from research.capture_baseline import parse_macos_hardware_summary
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
                                   UciProcess, diversity_summary, parse_engine_option, parse_info_lines, validate_result)
 
@@ -333,6 +334,24 @@ for raw in sys.stdin:
         self.assertFalse(result["comparable"])
         self.assertFalse(result["checks"]["same_network_hashes"])
         self.assertFalse(result["checks"]["same_bench_node_count"])
+
+
+    def test_macos_hardware_summary_excludes_serials_and_uuids(self):
+        raw = """Model Name: MacBook Pro
+Model Identifier: MacBookPro18,3
+Chip: Apple M1 Pro
+Total Number of Cores: 10
+Memory: 16 GB
+Serial Number (system): PRIVATE-SERIAL
+Hardware UUID: PRIVATE-UUID
+"""
+        summary = parse_macos_hardware_summary(raw)
+        self.assertEqual(summary["Chip"], "Apple M1 Pro")
+        self.assertEqual(summary["Memory"], "16 GB")
+        self.assertNotIn("Serial Number (system)", summary)
+        self.assertNotIn("Hardware UUID", summary)
+        self.assertNotIn("PRIVATE-SERIAL", str(summary))
+        self.assertNotIn("PRIVATE-UUID", str(summary))
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
