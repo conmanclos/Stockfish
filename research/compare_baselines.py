@@ -52,16 +52,24 @@ def compare(baseline: dict, candidate: dict) -> dict:
         if base_time and cand_time else None
     )
 
+    base_networks = network_fingerprint(baseline)
+    candidate_networks = network_fingerprint(candidate)
+    base_hardware = baseline["host"]["cpu"].get("hardware_summary")
+    candidate_hardware = candidate["host"]["cpu"].get("hardware_summary")
     checks = {
         "same_host_system": baseline["host"].get("system") == candidate["host"].get("system"),
         "same_host_release": baseline["host"].get("release") == candidate["host"].get("release"),
         "same_host_architecture": baseline["host"]["cpu"].get("machine")
         == candidate["host"]["cpu"].get("machine"),
+        "same_host_logical_cpu_count": baseline["host"]["cpu"].get("logical_cpu_count")
+        == candidate["host"]["cpu"].get("logical_cpu_count"),
+        "same_hardware_model_when_available": (base_hardware is None and candidate_hardware is None)
+        or (base_hardware is not None and base_hardware == candidate_hardware),
         "same_compiler_configuration": compiler_fingerprint(baseline)
         == compiler_fingerprint(candidate),
-        "same_network_hashes": network_fingerprint(baseline)
-        == network_fingerprint(candidate)
-        and all(value is not None for value in network_fingerprint(baseline).values()),
+        "same_network_hashes": bool(base_networks)
+        and base_networks == candidate_networks
+        and all(value is not None for value in base_networks.values()),
         "same_bench_node_count": base_metrics.get("nodes") == cand_metrics.get("nodes"),
         "both_compiler_runs_succeeded": baseline["engine"]["compiler"].get("returncode") == 0
         and candidate["engine"]["compiler"].get("returncode") == 0,
