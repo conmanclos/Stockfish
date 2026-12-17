@@ -168,6 +168,22 @@ std::array<usize, COLOR_NB> AccumulatorStack::find_last_usable_accumulators(
     return result;
 }
 
+usize AccumulatorStack::find_last_usable_accumulator(Color perspective, int psqBlock,
+                                                     usize idx) const noexcept {
+    for (usize curr_idx = idx; curr_idx > 0; --curr_idx)
+    {
+        if (accumulators[curr_idx].computed[perspective])
+            return curr_idx;
+
+        if (PSQFeatureSet::requires_refresh(accumulators[curr_idx].dirtyPiece, perspective,
+                                            accumulators[curr_idx].blockBefore[perspective],
+                                            psqBlock))
+            return curr_idx;
+    }
+
+    return 0;
+}
+
 void AccumulatorStack::forward_update_incremental(Color                     perspective,
                                                   const Position&           pos,
                                                   const FeatureTransformer& featureTransformer,
