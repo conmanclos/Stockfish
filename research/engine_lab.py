@@ -132,10 +132,20 @@ class UciProcess:
         return True
 
     def analyze(self, fen: str, multipv: int, movetime_ms: int,
-                threads: int, hash_mb: int, custom_options: dict[str, str] | None = None) -> EngineResult:
+                threads: int, hash_mb: int, custom_options: dict[str, str] | None = None,
+                searchmoves: list[str] | None = None) -> EngineResult:
+        if searchmoves:
+            board = chess.Board(fen)
+            for token in searchmoves:
+                try:
+                    board.parse_uci(token)
+                except ValueError as exc:
+                    raise EngineError(f"{self.name}: invalid searchmove {token!r}") from exc
+            if len(set(searchmoves)) != len(searchmoves):
+                raise EngineError(f"{self.name}: duplicate searchmoves are not allowed")
         self.set_option("Threads", threads)
         self.set_option("Hash", hash_mb)
-        self.set_option("MultiPV", multipv)
+        self.set_option("MultiPV", min(multipv, len(searchmoves)) if searchmoves else multipv)
         self.set_option("UCI_ShowWDL", True)
         for option_name, option_value in (custom_options or {}).items():
             if not self.set_option(option_name, option_value):
@@ -145,7 +155,10 @@ class UciProcess:
         self.until(lambda line: line == "readyok")
         self.send(f"position fen {fen}")
         started = time.monotonic()
-        self.send(f"go movetime {movetime_ms}")
+        if searchmoves:
+            self.send("go searchmoves " + " ".join(searchmoves) + f" movetime {movetime_ms}")
+        else:
+            self.send(f"go movetime {movetime_ms}")
         output = self.until(lambda line: line.startswith("bestmove "))
         elapsed = round((time.monotonic() - started) * 1000)
         best = next(line for line in reversed(output) if line.startswith("bestmove "))
@@ -205,7 +218,8 @@ def parse_info_lines(output: Iterable[str]) -> list[dict]:
         }
     return [latest[key] for key in sorted(latest)]
 
-def validate_result(result: EngineResult, board: "chess.Board") -> None:
+def validate_result(result: EngineResult, board: "chess.Board",
+                    allowed_root_moves: set[str] | None = None) -> None:
     if not any(board.legal_moves) and result.bestmove in ("(none)", "0000"):
         return
     if any(board.legal_moves) and not result.lines:
@@ -216,9 +230,14 @@ def validate_result(result: EngineResult, board: "chess.Board") -> None:
         raise EngineError(f"{result.name}: invalid UCI bestmove {result.bestmove!r}") from exc
     if move not in board.legal_moves:
         raise EngineError(f"{result.name}: illegal bestmove {result.bestmove} for supplied FEN")
+    if allowed_root_moves is not None and result.bestmove not in allowed_root_moves:
+        raise EngineError(f"{result.name}: bestmove {result.bestmove} is outside requested searchmoves")
     for line in result.lines:
         if not line["pv"]:
             raise EngineError(f"{result.name}: empty PV at rank {line['rank']}")
+        root_move = line["pv"][0]
+        if allowed_root_moves is not None and root_move not in allowed_root_moves:
+            raise EngineError(f"{result.name}: PV root move {root_move} is outside requested searchmoves")
         replay = board.copy()
         for token in line["pv"]:
             try:
