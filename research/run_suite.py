@@ -24,6 +24,15 @@ def parse_engine_spec(value: str) -> tuple[str, Path]:
     return name.strip(), Path(raw_path).expanduser().resolve()
 
 
+def parse_engine_option(value: str) -> tuple[str, str, str]:
+    if ":" not in value or "=" not in value:
+        raise argparse.ArgumentTypeError("engine option must be ENGINE:OPTION=VALUE")
+    engine, setting = value.split(":", 1)
+    option, setting_value = setting.split("=", 1)
+    if not engine.strip() or not option.strip():
+        raise argparse.ArgumentTypeError("engine and option names must be non-empty")
+    return engine.strip(), option.strip(), setting_value
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -89,6 +98,8 @@ def main() -> int:
     parser.add_argument("--epd", type=Path, required=True, help="EPD suite")
     parser.add_argument("--engine", action="append", type=parse_engine_spec, required=True,
                         metavar="NAME=PATH", help="Repeat for each independent UCI engine")
+    parser.add_argument("--engine-option", action="append", type=parse_engine_option, default=[],
+                        metavar="ENGINE:OPTION=VALUE", help="Set an advertised UCI option for one engine")
     parser.add_argument("--multipv", type=int, default=5)
     parser.add_argument("--total-budget-ms", type=int, default=3000,
                         help="Total requested movetime per position, split across engines")
@@ -105,6 +116,9 @@ def main() -> int:
     names = [name for name, _ in args.engine]
     if len(names) != len(set(names)):
         parser.error("engine names must be unique")
+    unknown_option_engines = sorted({name for name, _, _ in args.engine_option} - set(names))
+    if unknown_option_engines:
+        parser.error("engine options refer to unknown engines: " + ", ".join(unknown_option_engines))
     for name, executable in args.engine:
         if not executable.is_file():
             parser.error(f"engine executable does not exist: {executable}")
@@ -136,6 +150,8 @@ def main() -> int:
         ]
         for name, executable in args.engine:
             command.extend(["--engine", f"{name}={executable}"])
+        for name, option_name, option_value in args.engine_option:
+            command.extend(["--engine-option", f"{name}:{option_name}={option_value}"])
         try:
             result = subprocess.run(
                 command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -176,6 +192,7 @@ def main() -> int:
             "threads_per_engine": args.threads,
             "hash_mb_per_engine": args.hash_mb,
             "multipv": args.multipv,
+            "engine_options": [list(item) for item in args.engine_option],
             "position_count": len(positions),
         },
         "elapsed_ms": round((time.monotonic() - started) * 1000),
