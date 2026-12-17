@@ -43,6 +43,8 @@ class EngineResult:
     bestmove: str
     ponder: str | None
     lines: list[dict]
+    uci_id_name: str | None = None
+    uci_id_author: str | None = None
 
 
 class UciProcess:
@@ -53,6 +55,7 @@ class UciProcess:
         self.proc: subprocess.Popen[str] | None = None
         self.lines: queue.Queue[str | None] = queue.Queue()
         self.reader: threading.Thread | None = None
+        self.identity: dict[str, str] = {}
 
     def __enter__(self) -> "UciProcess":
         self.proc = subprocess.Popen(
@@ -62,7 +65,12 @@ class UciProcess:
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
         self.send("uci")
-        self.until(lambda line: line == "uciok")
+        handshake = self.until(lambda line: line == "uciok")
+        for line in handshake:
+            if line.startswith("id name "):
+                self.identity["name"] = line[8:]
+            elif line.startswith("id author "):
+                self.identity["author"] = line[10:]
         self.send("isready")
         self.until(lambda line: line == "readyok")
         return self
@@ -132,16 +140,23 @@ class UciProcess:
                 continue
             kind, raw_score = score_match.groups()
             pv = pv_match.group(1).split()
+            nodes_match, nps_match, wdl_match = (INFO_NODES.search(line),
+                                                  INFO_NPS.search(line),
+                                                  INFO_WDL.search(line))
             latest[rank] = {
                 "rank": rank, "depth": depth,
                 "score_type": kind, "score": int(raw_score),
+                "nodes": int(nodes_match.group(1)) if nodes_match else None,
+                "nps": int(nps_match.group(1)) if nps_match else None,
+                "wdl": [int(value) for value in wdl_match.groups()] if wdl_match else None,
                 "pv": pv,
             }
 
         if not bestmove:
             raise EngineError(f"{self.name}: returned an empty bestmove")
         return EngineResult(self.name, self.executable, elapsed, bestmove, ponder,
-                            [latest[key] for key in sorted(latest)])
+                            [latest[key] for key in sorted(latest)],
+                            self.identity.get("name"), self.identity.get("author"))
 
     def __exit__(self, exc_type, exc, tb) -> None:
         if self.proc and self.proc.poll() is None:
