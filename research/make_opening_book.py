@@ -27,7 +27,7 @@ def generate_epd(source: Path) -> list[str]:
                 raise ValueError(f"line {line_number}, ply {ply} ({san}): {exc}") from exc
             if board.is_game_over(claim_draw=False):
                 raise ValueError(f"line {line_number}: opening reaches a terminal position at ply {ply}")
-        records.append(board.epd(id=f'"{name}"'))
+        records.append(board.epd(id=name))
     if not records:
         raise ValueError("opening source contains no positions")
     return records
