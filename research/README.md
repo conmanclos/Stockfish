@@ -20,3 +20,11 @@ Repeat `--engine "name=/absolute/path/to/engine"` for each engine. The total sea
 The portfolio score is ordinal rank points, not centipawns. Each engine's raw score, depth, PV, and timing are retained separately. The harness validates best moves and PVs against the supplied FEN. Its ranking is candidate prioritization only; it is not a replacement for tactical verification or paired-game strength testing.
 
 Run the existing UCI compliance and perft tests separately; this harness does not replace upstream tests.
+
+
+## Harness unit tests
+
+```bash
+python3 -m pip install -r requirements-research.txt
+python3 -m unittest discover -s tests -p 'test_engine_lab.py' -v
+```
