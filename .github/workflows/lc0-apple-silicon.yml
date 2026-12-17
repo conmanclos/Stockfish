@@ -27,6 +27,8 @@ on:
       - "research/run_m1_portfolio.sh"
       - "research/capture_baseline.py"
       - "research/compare_baselines.py"
+      - "research/portfolio_engine.py"
+      - "research/smoke_portfolio_uci.py"
       - "requirements-research.txt"
       - ".github/workflows/lc0-apple-silicon.yml"
   workflow_dispatch:
