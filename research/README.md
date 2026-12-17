@@ -17,7 +17,7 @@ python3 research/engine_lab.py \
 
 Repeat `--engine "name=/absolute/path/to/engine"` for each engine. The configured total movetime is divided evenly across engines, so adding engines does not silently multiply the requested search wall-time. This is not a node or CPU-cycle budget: `--threads` controls parallelism per engine, and actual CPU consumption depends on each engine and hardware. Engine startup and protocol overhead are additional. Use `--json` for structured output, or `--output report.json` to persist the complete report.
 
-The portfolio score is ordinal rank points, not centipawns. Each engine's raw score, depth, PV, and timing are retained separately. The harness validates best moves and PVs against the supplied FEN. Its ranking is candidate prioritization only; it is not a replacement for tactical verification or paired-game strength testing.
+The portfolio score is ordinal rank points, not centipawns. Each engine's raw score, depth, PV, timing, advertised UCI options, and successfully configured options are retained separately. Unsupported options are not sent blindly; WDL output is enabled automatically when the engine advertises `UCI_ShowWDL`. The harness validates best moves and PVs against the supplied FEN. Its ranking is candidate prioritization only; it is not a replacement for tactical verification or paired-game strength testing.
 
 Run the existing UCI compliance and perft tests separately; this harness does not replace upstream tests.
 
