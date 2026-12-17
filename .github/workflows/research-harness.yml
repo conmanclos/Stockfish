@@ -75,7 +75,7 @@ jobs:
             --timeout 60 --json --output "$RUNNER_TEMP/stockfish-report.json"
       - name: Verify the real-engine report
         run: |
-          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-report.json"); r=json.load(open(p)); assert len(r["engines"]) == 1; assert r["engines"][0]["bestmove"] in {x["move"] for x in r["portfolio_ranking"]}; assert r["engines"][0]["lines"]; print("Real Stockfish UCI smoke test passed")'
+          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-report.json"); r=json.load(open(p)); assert len(r["engines"]) == 2; assert r["candidate_diversity"]["engine_count"] == 2; assert r["engines"][0]["bestmove"] in {x["move"] for x in r["portfolio_ranking"]}; assert r["engines"][0]["lines"]; print("Real Stockfish UCI smoke test passed")'
       - name: Capture the built-in performance baseline
         run: python research/capture_baseline.py --engine src/stockfish --output-dir "$RUNNER_TEMP/stockfish-baseline"
       - name: Verify baseline manifest
@@ -96,6 +96,7 @@ jobs:
           python research/run_suite.py \
             --epd "$RUNNER_TEMP/openings.epd" \
             --engine "stockfish=src/stockfish" \
+            --engine "shadow=src/stockfish" \
             --multipv 3 --total-budget-ms 1000 --threads 1 --hash-mb 64 \
             --timeout 60 --output "$RUNNER_TEMP/stockfish-suite.json"
       - name: Verify multi-position suite report
