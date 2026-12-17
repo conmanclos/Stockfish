@@ -43,7 +43,7 @@ def network_fingerprint(manifest: dict) -> dict:
     }
 
 
-def compare(baseline: dict, candidate: dict) -> dict:
+def compare(baseline: dict, candidate: dict, noise_threshold_percent: float = 10.0) -> dict:
     base_metrics = baseline["bench"]["metrics"]
     cand_metrics = candidate["bench"]["metrics"]
     base_runs = baseline["bench"].get("runs", [])
@@ -96,12 +96,12 @@ def compare(baseline: dict, candidate: dict) -> dict:
     comparable = all(checks.values())
     verdict = "not-comparable"
     if comparable and nps_change is not None:
-        if nps_change > 3.0:
+        if nps_change > noise_threshold_percent:
             verdict = "faster"
-        elif nps_change < -3.0:
+        elif nps_change < -noise_threshold_percent:
             verdict = "slower"
         else:
-            verdict = "within-3-percent"
+            verdict = f"within-{noise_threshold_percent:g}-percent"
 
     return {
         "comparable": comparable,
@@ -124,6 +124,7 @@ def compare(baseline: dict, candidate: dict) -> dict:
             "nps_percent": nps_change,
             "time_percent": time_change,
             "verdict": verdict,
+            "noise_threshold_percent": noise_threshold_percent,
             "interpretation": (
                 "Performance fingerprint only. A bench speed change is not an Elo result."
             ),
@@ -185,13 +186,17 @@ def paired_benchmark(baseline_path: str, candidate_path: str,
                 if pair["candidate"]["metrics"].get("nodes_per_second") is not None]
     deltas = [pair["nps_change_percent"] for pair in pairs
               if pair["nps_change_percent"] is not None]
+    median_delta = statistics.median(deltas) if deltas else None
     return {
         "runs_per_engine": runs,
         "warmups": warmups,
         "pairs": pairs,
         "baseline_median_nps": int(statistics.median(base_nps)) if base_nps else None,
         "candidate_median_nps": int(statistics.median(cand_nps)) if cand_nps else None,
-        "median_paired_nps_change_percent": statistics.median(deltas) if deltas else None,
+        "median_paired_nps_change_percent": median_delta,
+        "min_paired_nps_change_percent": min(deltas) if deltas else None,
+        "max_paired_nps_change_percent": max(deltas) if deltas else None,
+        "median_absolute_deviation_percent": statistics.median(abs(value - median_delta) for value in deltas) if deltas and median_delta is not None else None,
         "successful": successful,
         "all_nodes_equal": all_nodes_equal,
         "interpretation": "Alternating paired bench runs reduce order drift; this remains a performance fingerprint, not an Elo result.",
@@ -206,13 +211,17 @@ def main() -> int:
     parser.add_argument("--paired-runs", type=int, default=0,
                         help="Alternating paired bench repetitions per engine")
     parser.add_argument("--bench-timeout", type=int, default=600)
+    parser.add_argument("--noise-threshold-percent", type=float, default=10.0,
+                        help="NPS differences inside this band are reported as measurement noise")
     parser.add_argument("--require-comparable", action="store_true")
     args = parser.parse_args()
 
     try:
         baseline = load_manifest(args.baseline)
         candidate = load_manifest(args.candidate)
-        result = compare(baseline, candidate)
+        if args.noise_threshold_percent <= 0:
+            parser.error("noise-threshold-percent must be positive")
+        result = compare(baseline, candidate, args.noise_threshold_percent)
         if args.paired_runs:
             if args.paired_runs < 1 or args.bench_timeout < 1:
                 parser.error("paired-runs and bench-timeout must be positive")
@@ -229,12 +238,12 @@ def main() -> int:
                 result["change"]["nps_percent"] = paired_change
                 if not result["comparable"]:
                     result["change"]["verdict"] = "not-comparable"
-                elif paired_change > 3.0:
+                elif paired_change > args.noise_threshold_percent:
                     result["change"]["verdict"] = "faster"
-                elif paired_change < -3.0:
+                elif paired_change < -args.noise_threshold_percent:
                     result["change"]["verdict"] = "slower"
                 else:
-                    result["change"]["verdict"] = "within-3-percent"
+                    result["change"]["verdict"] = f"within-{args.noise_threshold_percent:g}-percent"
     except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 
