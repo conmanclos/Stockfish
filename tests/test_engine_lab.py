@@ -10,6 +10,7 @@ from research.capture_baseline import parse_bench_metrics, parse_uci_identity
 from research.make_opening_book import generate_epd
 from research.run_strength_test import build_command
 from research.run_suite import load_epd_positions, summarize_positions
+from research.verify_candidate_union import collect_candidates, summarize as summarize_candidate_union
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
                                   UciProcess, diversity_summary, parse_engine_option, parse_info_lines, validate_result)
 
@@ -248,6 +249,39 @@ for raw in sys.stdin:
         ])
         with self.assertRaises(EngineError):
             validate_result(result, chess.Board(), {"e2e4", "d2d4"})
+
+
+    def test_candidate_union_collects_legal_roots_and_sources(self):
+        analysis = {"engines": [
+            {"name": "stockfish", "lines": [
+                {"rank": 1, "pv": ["e2e4", "e7e5"]},
+                {"rank": 2, "pv": ["d2d4", "d7d5"]},
+            ]},
+            {"name": "lc0", "lines": [
+                {"rank": 1, "pv": ["d2d4", "d7d5"]},
+                {"rank": 2, "pv": ["c2c4", "e7e5"]},
+            ]},
+        ]}
+        union, reference, sources = collect_candidates(analysis, "stockfish", 2, chess.Board())
+        self.assertEqual(union, ["c2c4", "d2d4", "e2e4"])
+        self.assertEqual(reference, {"e2e4", "d2d4"})
+        self.assertEqual(sources["d2d4"], ["lc0", "stockfish"])
+
+    def test_candidate_union_summary_handles_skipped_positions(self):
+        summary = summarize_candidate_union([
+            {"skipped": "terminal", "candidate_union": [], "new_candidates": []},
+            {
+                "candidate_union": ["e2e4", "d2d4"],
+                "new_candidates": ["d2d4"],
+                "judge_selected_new_candidate": True,
+                "judge_bestmove": "d2d4",
+                "reference_bestmove": "e2e4",
+            },
+        ])
+        self.assertEqual(summary["position_count"], 2)
+        self.assertEqual(summary["analyzed_position_count"], 1)
+        self.assertEqual(summary["skipped_position_count"], 1)
+        self.assertEqual(summary["judge_selected_new_candidate_count"], 1)
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
