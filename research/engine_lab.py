@@ -29,6 +29,9 @@ INFO_SCORE = re.compile(r"\bscore\s+(cp|mate)\s+(-?\d+)")
 INFO_DEPTH = re.compile(r"\bdepth\s+(\d+)")
 INFO_MULTIPV = re.compile(r"\bmultipv\s+(\d+)")
 INFO_PV = re.compile(r"\bpv\s+(.+)$")
+INFO_NODES = re.compile(r"\bnodes\s+(\d+)")
+INFO_NPS = re.compile(r"\bnps\s+(\d+)")
+INFO_WDL = re.compile(r"\bwdl\s+(\d+)\s+(\d+)\s+(\d+)")
 
 
 class EngineError(RuntimeError):
