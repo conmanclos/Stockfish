@@ -1,0 +1,88 @@
+name: Lc0 Apple Silicon integration
+
+on:
+  push:
+    branches:
+      - feat/engine-strength-lab
+    paths:
+      - "research/engine_lab.py"
+      - "research/run_suite.py"
+      - "research/make_opening_book.py"
+      - "research/verify_candidate_union.py"
+      - "research/run_m1_portfolio.sh"
+      - "requirements-research.txt"
+      - ".github/workflows/lc0-apple-silicon.yml"
+  pull_request:
+    paths:
+      - "research/engine_lab.py"
+      - "research/run_suite.py"
+      - "research/make_opening_book.py"
+      - "research/verify_candidate_union.py"
+      - "research/run_m1_portfolio.sh"
+      - "requirements-research.txt"
+      - ".github/workflows/lc0-apple-silicon.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lc0-apple-silicon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lc0-apple-silicon:
+    name: Stockfish + Lc0 Metal candidate suite
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install research dependency
+        run: python -m pip install -r requirements-research.txt
+      - name: Install Lc0 with Apple Metal backend
+        run: brew install lc0
+      - name: Build Stockfish for Apple Silicon
+        run: make -C src -j2 build ARCH=apple-silicon
+      - name: Generate pilot opening suite
+        run: python research/make_opening_book.py --input research/opening_lines.txt --output "$RUNNER_TEMP/openings.epd"
+      - name: Run Stockfish and Lc0 over the suite
+        run: |
+          LC0_BIN="$(command -v lc0)"
+          LC0_WEIGHTS="$(brew --prefix lc0)/libexec/42850.pb.gz"
+          test -x "$LC0_BIN"
+          test -f "$LC0_WEIGHTS"
+          python research/run_suite.py \
+            --epd "$RUNNER_TEMP/openings.epd" \
+            --engine "stockfish=src/stockfish" \
+            --engine "lc0=$LC0_BIN" \
+            --engine-option "lc0:Backend=metal" \
+            --engine-option "lc0:WeightsFile=$LC0_WEIGHTS" \
+            --multipv 3 --total-budget-ms 1000 --threads 1 --hash-mb 64 \
+            --timeout 60 --output "$RUNNER_TEMP/lc0-suite.json"
+      - name: Verify Lc0 backend and candidate report
+        run: |
+          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "lc0-suite.json"); r=json.load(open(p)); assert r["summary"]["position_count"] == 10; first=r["positions"][0]["analysis"]; assert first["candidate_diversity"]["engine_count"] == 2; lc0=next(e for e in first["engines"] if e["name"] == "lc0"); assert lc0["configured_options"]["Backend"] == "metal"; assert lc0["configured_options"]["WeightsFile"].endswith("42850.pb.gz"); print("Lc0 Metal UCI integration passed")'
+      - name: Re-search the cross-engine candidate union
+        run: |
+          python research/verify_candidate_union.py \
+            --suite "$RUNNER_TEMP/lc0-suite.json" \
+            --judge src/stockfish --reference-engine stockfish \
+            --candidate-rank 3 --judge-time-ms 250 --max-multipv 3 \
+            --threads 1 --hash-mb 64 --timeout 60 \
+            --output "$RUNNER_TEMP/lc0-verified.json"
+      - name: Verify candidate-union judge report
+        run: |
+          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "lc0-verified.json"); r=json.load(open(p)); assert r["summary"]["analyzed_position_count"] == 10; print("Lc0 candidate-union re-search passed")'
+      - name: Upload Lc0 research artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lc0-apple-silicon-candidate-suite
+          path: |
+            ${{ runner.temp }}/lc0-suite.json
+            ${{ runner.temp }}/lc0-verified.json
+          if-no-files-found: error
