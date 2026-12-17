@@ -11,6 +11,8 @@ on:
       - "research/make_opening_book.py"
       - "research/verify_candidate_union.py"
       - "research/run_m1_portfolio.sh"
+      - "research/capture_baseline.py"
+      - "research/compare_baselines.py"
       - "requirements-research.txt"
       - ".github/workflows/lc0-apple-silicon.yml"
   pull_request:
@@ -21,6 +23,8 @@ on:
       - "research/make_opening_book.py"
       - "research/verify_candidate_union.py"
       - "research/run_m1_portfolio.sh"
+      - "research/capture_baseline.py"
+      - "research/compare_baselines.py"
       - "requirements-research.txt"
       - ".github/workflows/lc0-apple-silicon.yml"
   workflow_dispatch:
