@@ -98,6 +98,8 @@ for raw in sys.stdin:
     elif command == "isready":
         print("readyok", flush=True)
     elif command.startswith("go "):
+        if "searchmoves" in command:
+            assert command.split()[1:4] == ["movetime", "25", "searchmoves"]
         print("info depth 8 multipv 1 score cp 22 nodes 500 pv e2e4 e7e5", flush=True)
         print("bestmove e2e4 ponder e7e5", flush=True)
     elif command == "quit":
