@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: stockfish-research-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   research-harness:
     name: Research harness (${{ matrix.os }}, Python ${{ matrix.python-version }})
