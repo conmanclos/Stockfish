@@ -68,16 +68,20 @@ class UciProcess:
         )
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
-        self.send("uci")
-        handshake = self.until(lambda line: line == "uciok")
-        for line in handshake:
-            if line.startswith("id name "):
-                self.identity["name"] = line[8:]
-            elif line.startswith("id author "):
-                self.identity["author"] = line[10:]
-        self.send("isready")
-        self.until(lambda line: line == "readyok")
-        return self
+        try:
+            self.send("uci")
+            handshake = self.until(lambda line: line == "uciok")
+            for line in handshake:
+                if line.startswith("id name "):
+                    self.identity["name"] = line[8:]
+                elif line.startswith("id author "):
+                    self.identity["author"] = line[10:]
+            self.send("isready")
+            self.until(lambda line: line == "readyok")
+            return self
+        except Exception:
+            self.__exit__(None, None, None)
+            raise
 
     def _read(self) -> None:
         assert self.proc and self.proc.stdout
@@ -167,8 +171,7 @@ class UciProcess:
             return
         try:
             if self.proc.stdin:
-                self.proc.stdin.write("quit\\n")
-                self.proc.stdin.flush()
+                self.send("quit")
             self.proc.wait(timeout=2)
         except (OSError, subprocess.TimeoutExpired):
             self.proc.kill()
