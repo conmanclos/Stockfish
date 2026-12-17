@@ -77,6 +77,28 @@ jobs:
       - name: Verify baseline manifest
         run: |
           python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-baseline", "manifest.json"); r=json.load(open(p)); assert len(r["engine"]["sha256"]) == 64; assert r["bench"]["returncode"] == 0; assert r["bench"]["metrics"]["nodes"] > 0; print("Stockfish baseline capture passed")'
+      - name: Check out pinned Fastchess
+        uses: actions/checkout@v4
+        with:
+          repository: Disservin/fastchess
+          ref: 319f46bc3e311ea4d6aba1a9fe02d3d1fa932211
+          path: fastchess-src
+      - name: Build Fastchess
+        run: make -C fastchess-src -j2
+      - name: Generate pilot opening suite
+        run: python research/make_opening_book.py --input research/opening_lines.txt --output "$RUNNER_TEMP/openings.epd"
+      - name: Run paired Fastchess plumbing self-match
+        run: |
+          python research/run_strength_test.py \
+            --fastchess fastchess-src/fastchess \
+            --baseline src/stockfish --candidate src/stockfish \
+            --openings "$RUNNER_TEMP/openings.epd" \
+            --output-dir "$RUNNER_TEMP/fastchess-smoke" \
+            --tc 0.2+0.002 --rounds 1 --concurrency 1 \
+            --threads 1 --hash-mb 16 --max-moves 8 --no-sprt
+      - name: Verify paired match artifacts
+        run: |
+          python -c 'import json, os; d=os.path.join(os.environ["RUNNER_TEMP"], "fastchess-smoke"); m=json.load(open(os.path.join(d,"manifest.json"))); assert m["status"] == "process_completed"; assert m["fastchess_returncode"] == 0; assert os.path.getsize(os.path.join(d,"games.pgn")) > 0; print("Fastchess paired-match plumbing passed")'
       - name: Upload CI baseline artifacts
         uses: actions/upload-artifact@v4
         with:
