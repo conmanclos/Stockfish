@@ -40,6 +40,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -48,8 +50,20 @@ jobs:
         run: python -m pip install -r requirements-research.txt
       - name: Install Lc0 with Apple Metal backend
         run: brew install lc0
-      - name: Build Stockfish for Apple Silicon
+      - name: Create pinned official baseline worktree
+        run: git worktree add --detach "$RUNNER_TEMP/stockfish-baseline-src" 84eda064146c63fa3b75464ad423d6bffce4d659
+      - name: Build pinned official baseline for Apple Silicon
+        run: make -C "$RUNNER_TEMP/stockfish-baseline-src/src" -j2 build ARCH=apple-silicon
+      - name: Build candidate for Apple Silicon
         run: make -C src -j2 build ARCH=apple-silicon
+      - name: Capture pinned baseline and candidate benchmarks
+        run: |
+          python research/capture_baseline.py --engine "$RUNNER_TEMP/stockfish-baseline-src/src/stockfish" --source-root "$RUNNER_TEMP/stockfish-baseline-src" --output-dir "$RUNNER_TEMP/stockfish-baseline"
+          python research/capture_baseline.py --engine src/stockfish --source-root "$GITHUB_WORKSPACE" --output-dir "$RUNNER_TEMP/stockfish-candidate"
+      - name: Compare Apple Silicon baseline and candidate
+        run: python research/compare_baselines.py --baseline "$RUNNER_TEMP/stockfish-baseline/manifest.json" --candidate "$RUNNER_TEMP/stockfish-candidate/manifest.json" --output "$RUNNER_TEMP/stockfish-comparison.json" --require-comparable
+      - name: Verify same-workload benchmark comparison
+        run: python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-comparison.json"); r=json.load(open(p)); assert r["comparable"]; print("Apple Silicon candidate NPS change: {:.2f}%".format(r["change"]["nps_percent"]))'
       - name: Generate pilot opening suite
         run: python research/make_opening_book.py --input research/opening_lines.txt --output "$RUNNER_TEMP/openings.epd"
       - name: Run Stockfish and Lc0 over the suite
@@ -87,4 +101,7 @@ jobs:
           path: |
             ${{ runner.temp }}/lc0-suite.json
             ${{ runner.temp }}/lc0-verified.json
+            ${{ runner.temp }}/stockfish-baseline/
+            ${{ runner.temp }}/stockfish-candidate/
+            ${{ runner.temp }}/stockfish-comparison.json
           if-no-files-found: error
