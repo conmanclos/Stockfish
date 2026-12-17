@@ -67,7 +67,7 @@ def collect_candidates(analysis: dict, reference_engine: str, top_n: int,
 
 
 def summarize(results: list[dict]) -> dict:
-    analyzed = [item for item in results if "new_candidates" in item]
+    analyzed = [item for item in results if "judge_bestmove" in item]
     if not analyzed:
         return {
             "position_count": len(results),
