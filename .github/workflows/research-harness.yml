@@ -70,6 +70,7 @@ jobs:
           python research/engine_lab.py \
             --fen "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" \
             --engine "stockfish=src/stockfish" \
+            --engine "shadow=src/stockfish" \
             --multipv 3 --total-budget-ms 1200 --threads 1 --hash-mb 64 \
             --timeout 60 --json --output "$RUNNER_TEMP/stockfish-report.json"
       - name: Verify the real-engine report
@@ -101,13 +102,7 @@ jobs:
         run: |
           python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-suite.json"); r=json.load(open(p)); assert r["summary"]["position_count"] == 10; assert len(r["positions"]) == 10; assert r["positions"][0]["analysis"]["candidate_diversity"]["engine_count"] == 2; print("Multi-position analysis suite passed")'
       - name: Run constrained candidate-union re-search
-        run: |
-          python research/verify_candidate_union.py \\
-            --suite "$RUNNER_TEMP/stockfish-suite.json" \\
-            --judge src/stockfish --reference-engine stockfish \\
-            --candidate-rank 3 --judge-time-ms 250 --max-multipv 3 \\
-            --threads 1 --hash-mb 64 --timeout 60 \\
-            --output "$RUNNER_TEMP/stockfish-verified.json"
+        run: python research/verify_candidate_union.py --suite "$RUNNER_TEMP/stockfish-suite.json" --judge src/stockfish --reference-engine stockfish --candidate-rank 3 --judge-time-ms 250 --max-multipv 3 --threads 1 --hash-mb 64 --timeout 60 --output "$RUNNER_TEMP/stockfish-verified.json"
       - name: Verify constrained re-search report
         run: |
           python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-verified.json"); r=json.load(open(p)); assert r["summary"]["analyzed_position_count"] == 10; assert len(r["positions"][0]["candidate_union"]) > 0; print("Candidate-union re-search passed")'
