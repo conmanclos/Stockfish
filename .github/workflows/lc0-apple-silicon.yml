@@ -6,6 +6,7 @@ on:
       - feat/engine-strength-lab
     paths:
       - "research/engine_lab.py"
+      - "src/**"
       - "research/run_suite.py"
       - "research/make_opening_book.py"
       - "research/verify_candidate_union.py"
