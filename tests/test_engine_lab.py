@@ -2,7 +2,8 @@ import unittest
 
 import chess
 
-from research.engine_lab import EngineError, EngineResult, aggregate, parse_engine, validate_result
+from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
+                                  parse_info_lines, validate_result)
 
 
 class ResearchHarnessTests(unittest.TestCase):
@@ -48,6 +49,29 @@ class ResearchHarnessTests(unittest.TestCase):
         self.assertFalse(any(board.legal_moves))
         validate_result(EngineResult("test", "/test", 1, "(none)", None, []), board)
 
+
+    def test_info_parser_keeps_deepest_complete_record_per_rank(self):
+        lines = [
+            "info depth 12 multipv 1 score cp 18 nodes 1000 nps 50000 wdl 300 400 300 pv e2e4 e7e5",
+            "info depth 10 multipv 2 score cp 12 pv d2d4 d7d5",
+            "info depth 14 multipv 1 score cp 25 nodes 2000 nps 60000 wdl 400 300 300 pv d2d4 d7d5",
+            "info depth 13 multipv 1 score cp 20 pv c2c4",
+        ]
+        parsed = parse_info_lines(lines)
+        self.assertEqual([row["rank"] for row in parsed], [1, 2])
+        self.assertEqual(parsed[0]["depth"], 14)
+        self.assertEqual(parsed[0]["pv"], ["d2d4", "d7d5"])
+        self.assertEqual(parsed[0]["nodes"], 2000)
+        self.assertEqual(parsed[0]["wdl"], [400, 300, 300])
+        self.assertIsNone(parsed[1]["nodes"])
+
+    def test_info_parser_ignores_incomplete_and_non_info_lines(self):
+        parsed = parse_info_lines([
+            "id name FakeEngine",
+            "info depth 20 score cp 40 nodes 500",
+            "info string searching",
+        ])
+        self.assertEqual(parsed, [])
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
         with self.assertRaises(Exception):
