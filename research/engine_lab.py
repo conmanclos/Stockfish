@@ -304,7 +304,7 @@ def main() -> int:
     encoded_report = json.dumps(report, indent=2)
     if args.output:
         try:
-            args.output.expanduser().write_text(encoded_report + "\\n", encoding="utf-8")
+            args.output.expanduser().write_text(encoded_report + "\n", encoding="utf-8")
         except OSError as exc:
             print(f"ERROR: could not write report: {exc}", file=sys.stderr)
             return 2
