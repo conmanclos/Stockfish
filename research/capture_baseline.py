@@ -103,6 +103,12 @@ def main() -> int:
     root = Path(__file__).resolve().parents[1]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     output_dir = (args.output_dir or (root / "research" / "results" / f"baseline-{stamp}")).expanduser()
+    source_manifest = {
+        "repository_root": str(root),
+        "commit": git_value(root, "rev-parse", "HEAD"),
+        "branch": git_value(root, "branch", "--show-current"),
+        "working_tree_status": git_value(root, "status", "--short"),
+    }
     output_dir.mkdir(parents=True, exist_ok=True)
 
     compiler = run([str(engine), "compiler"], timeout=30)
@@ -135,12 +141,7 @@ def main() -> int:
             "uci_exit_code": uci["returncode"],
             "supported_networks": network_manifest(engine.parent, root, network_names),
         },
-        "source": {
-            "repository_root": str(root),
-            "commit": git_value(root, "rev-parse", "HEAD"),
-            "branch": git_value(root, "branch", "--show-current"),
-            "working_tree_status": git_value(root, "status", "--short"),
-        },
+        "source": source_manifest,
         "host": {
             "os": platform.platform(),
             "system": platform.system(),
@@ -150,6 +151,7 @@ def main() -> int:
         },
         "bench": {
             "returncode": bench["returncode"],
+            "error": bench.get("error"),
             "metrics": parse_bench_metrics(bench["output"]),
             "timeout_seconds": args.timeout_seconds,
             "output_file": "bench.txt",
