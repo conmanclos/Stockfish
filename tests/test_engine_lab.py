@@ -5,6 +5,7 @@ import unittest
 
 import chess
 
+from research.capture_baseline import parse_bench_metrics, parse_uci_identity
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
                                   UciProcess, parse_info_lines, validate_result)
 
@@ -115,6 +116,29 @@ for raw in sys.stdin:
             self.assertEqual(result.lines[0]["nodes"], 500)
             self.assertIn("Threads", result.uci_options)
             self.assertEqual(result.configured_options["UCI_ShowWDL"], "true")
+
+
+    def test_baseline_parser_extracts_bench_metrics(self):
+        metrics = parse_bench_metrics(
+            "Total time (ms) : 1234\nNodes searched  : 567890\nNodes/second    : 460000"
+        )
+        self.assertEqual(metrics, {
+            "total_time_ms": 1234,
+            "nodes": 567890,
+            "nodes_per_second": 460000,
+        })
+
+    def test_baseline_parser_extracts_engine_identity_and_networks(self):
+        identity, networks = parse_uci_identity(
+            "id name Stockfish Test\n"
+            "id author Stockfish developers\n"
+            "option name EvalFile type string default nn-123456789abc.nnue\n"
+            "option name EvalFileSmall type string default nn-abcdef123456.nnue\n"
+        )
+        self.assertEqual(identity["name"], "Stockfish Test")
+        self.assertEqual(identity["author"], "Stockfish developers")
+        self.assertEqual(networks["EvalFile"], "nn-123456789abc.nnue")
+        self.assertEqual(networks["EvalFileSmall"], "nn-abcdef123456.nnue")
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
