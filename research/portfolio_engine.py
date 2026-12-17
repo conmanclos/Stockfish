@@ -210,6 +210,19 @@ class PortfolioEngine:
             self.emit("info string unsupported Lc0 backend")
             return
         self.options[key] = value
+        if key in {"Threads", "Hash"}:
+            self.stockfish.set_option(key, value)
+        elif key == "MultiPV":
+            self.stockfish.set_option("MultiPV", value)
+            self.lc0.set_option("MultiPV", value)
+        elif key == "Lc0Threads":
+            self.lc0.set_option("Threads", value)
+        elif key == "Lc0Backend":
+            if not self.lc0.set_option("Backend", value):
+                self.emit("info string Lc0 does not advertise Backend")
+        elif key == "Lc0WeightsFile" and value:
+            if not self.lc0.set_option("WeightsFile", value):
+                self.emit("info string Lc0 does not advertise WeightsFile")
 
     def _engine_analysis(self, engine: UciProcess, fen: str, multipv: int,
                          movetime_ms: int, threads: int, hash_mb: int,
@@ -374,6 +387,11 @@ class PortfolioEngine:
             self.emit(f"option name Lc0WeightsFile type string default {self.options['Lc0WeightsFile']}")
             self.emit("uciok")
         elif command == "isready":
+            with self.state_lock:
+                active = self.search_thread is not None and self.search_thread.is_alive()
+            if not active:
+                self.stockfish.ready()
+                self.lc0.ready()
             self.emit("readyok")
         elif command.startswith("setoption name "):
             self.stop_search(wait=True)
