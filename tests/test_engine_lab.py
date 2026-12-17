@@ -11,7 +11,7 @@ from research.make_opening_book import generate_epd
 from research.run_strength_test import build_command
 from research.run_suite import load_epd_positions, summarize_positions
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
-                                  UciProcess, diversity_summary, parse_info_lines, validate_result)
+                                  UciProcess, diversity_summary, parse_engine_option, parse_info_lines, validate_result)
 
 
 class ResearchHarnessTests(unittest.TestCase):
@@ -92,6 +92,7 @@ for raw in sys.stdin:
         print("option name Hash type spin default 16 min 1 max 1024", flush=True)
         print("option name MultiPV type spin default 1 min 1 max 8", flush=True)
         print("option name UCI_ShowWDL type check default false", flush=True)
+        print("option name Backend type combo default cpu var cpu var metal", flush=True)
         print("uciok", flush=True)
     elif command == "isready":
         print("readyok", flush=True)
@@ -107,13 +108,14 @@ for raw in sys.stdin:
                 handle.write(source)
             os.chmod(executable, 0o755)
             with UciProcess("fake", executable, timeout=2) as engine:
-                result = engine.analyze(chess.STARTING_FEN, 1, 25, 1, 16)
+                result = engine.analyze(chess.STARTING_FEN, 1, 25, 1, 16, {"Backend": "metal"})
                 self.assertEqual(engine.identity["name"], "TestEngine")
                 self.assertEqual(engine.identity["author"], "ResearchHarness")
                 self.assertEqual(engine.configured_options["Threads"], "1")
                 self.assertEqual(engine.configured_options["Hash"], "16")
                 self.assertEqual(engine.configured_options["MultiPV"], "1")
                 self.assertEqual(engine.configured_options["UCI_ShowWDL"], "true")
+                self.assertEqual(engine.configured_options["Backend"], "metal")
             validate_result(result, chess.Board())
             self.assertEqual(result.bestmove, "e2e4")
             self.assertEqual(result.ponder, "e7e5")
@@ -232,6 +234,13 @@ for raw in sys.stdin:
         self.assertEqual(summary["mean_candidate_union_size"], 2.5)
         self.assertAlmostEqual(summary["mean_pairwise_jaccard_overlap"], 2 / 3)
 
+
+    def test_engine_option_parser_preserves_values(self):
+        self.assertEqual(parse_engine_option("lc0:Backend=metal"), ("lc0", "Backend", "metal"))
+        self.assertEqual(parse_engine_option("stockfish:EvalFile=/tmp/network.nnue"),
+                         ("stockfish", "EvalFile", "/tmp/network.nnue"))
+        with self.assertRaises(Exception):
+            parse_engine_option("missing-separators")
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
         with self.assertRaises(Exception):
