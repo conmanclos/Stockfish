@@ -83,6 +83,10 @@ for raw in sys.stdin:
     if command == "uci":
         print("id name TestEngine", flush=True)
         print("id author ResearchHarness", flush=True)
+        print("option name Threads type spin default 1 min 1 max 8", flush=True)
+        print("option name Hash type spin default 16 min 1 max 1024", flush=True)
+        print("option name MultiPV type spin default 1 min 1 max 8", flush=True)
+        print("option name UCI_ShowWDL type check default false", flush=True)
         print("uciok", flush=True)
     elif command == "isready":
         print("readyok", flush=True)
@@ -101,6 +105,10 @@ for raw in sys.stdin:
                 result = engine.analyze(chess.STARTING_FEN, 1, 25, 1, 16)
                 self.assertEqual(engine.identity["name"], "TestEngine")
                 self.assertEqual(engine.identity["author"], "ResearchHarness")
+                self.assertEqual(engine.configured_options["Threads"], "1")
+                self.assertEqual(engine.configured_options["Hash"], "16")
+                self.assertEqual(engine.configured_options["MultiPV"], "1")
+                self.assertEqual(engine.configured_options["UCI_ShowWDL"], "true")
             validate_result(result, chess.Board())
             self.assertEqual(result.bestmove, "e2e4")
             self.assertEqual(result.ponder, "e7e5")
