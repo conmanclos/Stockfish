@@ -13,6 +13,8 @@ on:
       - "research/run_m1_portfolio.sh"
       - "research/capture_baseline.py"
       - "research/compare_baselines.py"
+      - "research/portfolio_engine.py"
+      - "research/smoke_portfolio_uci.py"
       - "requirements-research.txt"
       - ".github/workflows/lc0-apple-silicon.yml"
   pull_request:
@@ -99,6 +101,13 @@ jobs:
       - name: Verify candidate-union judge report
         run: |
           python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "lc0-verified.json"); r=json.load(open(p)); assert r["summary"]["analyzed_position_count"] == 10; print("Lc0 candidate-union re-search passed")'
+      - name: Smoke-test persistent portfolio UCI adapter
+        run: |
+          LC0_BIN="$(command -v lc0)"
+          LC0_WEIGHTS="$(brew --prefix lc0)/libexec/42850.pb.gz"
+          python research/smoke_portfolio_uci.py --stockfish src/stockfish --lc0 "$LC0_BIN" --lc0-backend metal --lc0-weights "$LC0_WEIGHTS" --timeout 120 --output "$RUNNER_TEMP/portfolio-uci-smoke.json"
+      - name: Verify portfolio UCI smoke report
+        run: python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "portfolio-uci-smoke.json"); r=json.load(open(p)); assert r["status"] == "passed"; assert r["bestmove"]; print("Portfolio UCI adapter passed")'
       - name: Upload Lc0 research artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -109,4 +118,5 @@ jobs:
             ${{ runner.temp }}/stockfish-baseline/
             ${{ runner.temp }}/stockfish-candidate/
             ${{ runner.temp }}/stockfish-comparison.json
+            ${{ runner.temp }}/portfolio-uci-smoke.json
           if-no-files-found: error
