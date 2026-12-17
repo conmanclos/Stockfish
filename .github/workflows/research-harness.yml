@@ -6,6 +6,7 @@ on:
       - feat/engine-strength-lab
     paths:
       - "research/**"
+      - "src/**"
       - "tests/test_engine_lab.py"
       - "requirements-research.txt"
       - ".github/workflows/research-harness.yml"
