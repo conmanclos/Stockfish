@@ -21,3 +21,7 @@ tsan.supp
 __pycache__/
 tests/syzygy
 tests/bench_tmp.epd
+
+# Research outputs generated locally
+research/results/
+research/openings.epd
