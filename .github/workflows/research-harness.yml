@@ -12,6 +12,7 @@ on:
       - ".github/workflows/research-harness.yml"
   pull_request:
     paths:
+      - "src/**"
       - "research/**"
       - "tests/test_engine_lab.py"
       - "requirements-research.txt"
