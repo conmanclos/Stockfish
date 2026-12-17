@@ -95,8 +95,9 @@ void AccumulatorStack::evaluate(const Position&           pos,
                                 const FeatureTransformer& featureTransformer,
                                 // Silence spurious warning on GCC 10
                                 [[maybe_unused]] AccumulatorCaches& cache) noexcept {
-    const usize last_white = find_last_usable_accumulator(WHITE, pos);
-    const usize last_black = find_last_usable_accumulator(BLACK, pos);
+    const auto  last_usable = find_last_usable_accumulators(pos);
+    const usize last_white  = last_usable[WHITE];
+    const usize last_black  = last_usable[BLACK];
 
     if (accumulators[last_white].computed[WHITE] && accumulators[last_black].computed[BLACK])
         forward_update_incremental_both(pos, featureTransformer, last_white, last_black);
@@ -126,32 +127,45 @@ void AccumulatorStack::evaluate_side(Color                     perspective,
 
 // Find the earliest usable accumulator, this can either be a computed accumulator or the accumulator
 // state just after a change that requires full refresh.
-usize AccumulatorStack::find_last_usable_accumulator(Color           perspective,
-                                                     const Position& pos) const noexcept {
-    return find_last_usable_accumulator(perspective, PSQFeatureSet::block(pos, perspective),
-                                        size - 1);
-}
+std::array<usize, COLOR_NB> AccumulatorStack::find_last_usable_accumulators(
+  const Position& pos) const noexcept {
+    const std::array<int, COLOR_NB> psqBlocks = {PSQFeatureSet::block(pos, WHITE),
+                                                 PSQFeatureSet::block(pos, BLACK)};
+    std::array<usize, COLOR_NB> result = {};
+    std::array<bool, COLOR_NB> found  = {};
 
-usize AccumulatorStack::find_last_usable_accumulator(Color perspective,
-                                                     int   psqBlock,
-                                                     usize idx) const noexcept {
-
-    // All traversed states must use the same block.
-    for (usize curr_idx = idx; curr_idx > 0; curr_idx--)
+    // Resolve both perspectives in one reverse walk over the accumulator stack.
+    for (usize curr_idx = size - 1; curr_idx > 0; --curr_idx)
     {
-        if (accumulators[curr_idx].computed[perspective])
-            return curr_idx;
+        const auto& state = accumulators[curr_idx];
 
-        const auto& dirtyPiece = accumulators[curr_idx].dirtyPiece;
-        const int   before     = accumulators[curr_idx].blockBefore[perspective];
+        if (!found[WHITE])
+        {
+            if (state.computed[WHITE]
+                || PSQFeatureSet::requires_refresh(state.dirtyPiece, WHITE,
+                                                   state.blockBefore[WHITE], psqBlocks[WHITE]))
+            {
+                result[WHITE] = curr_idx;
+                found[WHITE]  = true;
+            }
+        }
 
-        // Threat feature set refreshes require a king move across the center, i.e.,
-        // a subset of halfka refreshes
-        if (PSQFeatureSet::requires_refresh(dirtyPiece, perspective, before, psqBlock))
-            return curr_idx;
+        if (!found[BLACK])
+        {
+            if (state.computed[BLACK]
+                || PSQFeatureSet::requires_refresh(state.dirtyPiece, BLACK,
+                                                   state.blockBefore[BLACK], psqBlocks[BLACK]))
+            {
+                result[BLACK] = curr_idx;
+                found[BLACK]  = true;
+            }
+        }
+
+        if (found[WHITE] && found[BLACK])
+            break;
     }
 
-    return 0;
+    return result;
 }
 
 void AccumulatorStack::forward_update_incremental(Color                     perspective,
