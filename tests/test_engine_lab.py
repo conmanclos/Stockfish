@@ -113,6 +113,8 @@ for raw in sys.stdin:
             self.assertEqual(result.bestmove, "e2e4")
             self.assertEqual(result.ponder, "e7e5")
             self.assertEqual(result.lines[0]["nodes"], 500)
+            self.assertIn("Threads", result.uci_options)
+            self.assertEqual(result.configured_options["UCI_ShowWDL"], "true")
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
