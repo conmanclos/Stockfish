@@ -66,10 +66,10 @@ jobs:
         run: make -C src -j2 build ARCH=apple-silicon
       - name: Capture pinned baseline and candidate benchmarks
         run: |
-          python research/capture_baseline.py --engine "$RUNNER_TEMP/stockfish-baseline-src/src/stockfish" --source-root "$RUNNER_TEMP/stockfish-baseline-src" --bench-runs 3 --output-dir "$RUNNER_TEMP/stockfish-baseline"
-          python research/capture_baseline.py --engine src/stockfish --source-root "$GITHUB_WORKSPACE" --bench-runs 3 --output-dir "$RUNNER_TEMP/stockfish-candidate"
+          python research/capture_baseline.py --engine "$RUNNER_TEMP/stockfish-baseline-src/src/stockfish" --source-root "$RUNNER_TEMP/stockfish-baseline-src" --bench-runs 1 --output-dir "$RUNNER_TEMP/stockfish-baseline"
+          python research/capture_baseline.py --engine src/stockfish --source-root "$GITHUB_WORKSPACE" --bench-runs 1 --output-dir "$RUNNER_TEMP/stockfish-candidate"
       - name: Compare Apple Silicon baseline and candidate
-        run: python research/compare_baselines.py --baseline "$RUNNER_TEMP/stockfish-baseline/manifest.json" --candidate "$RUNNER_TEMP/stockfish-candidate/manifest.json" --output "$RUNNER_TEMP/stockfish-comparison.json" --require-comparable
+        run: python research/compare_baselines.py --baseline "$RUNNER_TEMP/stockfish-baseline/manifest.json" --candidate "$RUNNER_TEMP/stockfish-candidate/manifest.json" --output "$RUNNER_TEMP/stockfish-comparison.json" --paired-runs 7 --require-comparable
       - name: Verify same-workload benchmark comparison
         run: |
           python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-comparison.json"); r=json.load(open(p)); assert r["comparable"]; print("Apple Silicon candidate NPS change {:.2f}%".format(r["change"]["nps_percent"]))'
