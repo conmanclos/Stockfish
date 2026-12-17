@@ -44,6 +44,10 @@ jobs:
         run: |
           python research/engine_lab.py --help
           python research/capture_baseline.py --help
+          python research/run_strength_test.py --help
+          python research/make_opening_book.py --help
+          python research/make_opening_book.py --input research/opening_lines.txt --output "$RUNNER_TEMP/openings.epd"
+          python -c 'from pathlib import Path; p=Path(__import__("os").environ["RUNNER_TEMP"])/"openings.epd"; lines=p.read_text().splitlines(); assert len(lines) == 10; print("Validated pilot opening suite")'
   stockfish-smoke:
     name: Build Stockfish and run a real UCI experiment
     runs-on: ubuntu-latest
