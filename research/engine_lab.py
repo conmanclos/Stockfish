@@ -155,8 +155,10 @@ class UciProcess:
         if not bestmove:
             raise EngineError(f"{self.name}: returned an empty bestmove")
         return EngineResult(self.name, self.executable, elapsed, bestmove, ponder,
-                            parsed_lines,
-                            self.identity.get("name"), self.identity.get("author"))
+                            parsed_lines, self.identity.get("name"),
+                            self.identity.get("author"),
+                            sorted(self.available_options.values()),
+                            dict(self.configured_options))
 
     def __exit__(self, exc_type, exc, tb) -> None:
         if not self.proc or self.proc.poll() is not None:
