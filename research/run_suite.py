@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import time
@@ -107,6 +108,8 @@ def main() -> int:
     for name, executable in args.engine:
         if not executable.is_file():
             parser.error(f"engine executable does not exist: {executable}")
+        if not os.access(executable, os.X_OK):
+            parser.error(f"engine executable is not executable: {executable}")
 
     epd_path = args.epd.expanduser().resolve()
     if not epd_path.is_file():
@@ -133,10 +136,14 @@ def main() -> int:
         ]
         for name, executable in args.engine:
             command.extend(["--engine", f"{name}={executable}"])
-        result = subprocess.run(
-            command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=max(args.timeout * len(args.engine) + 30, 60), check=False,
-        )
+        try:
+            result = subprocess.run(
+                command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                timeout=max(args.timeout * len(args.engine) + 30, 60), check=False,
+            )
+        except subprocess.TimeoutExpired:
+            print(f"ERROR: timed out at suite position {index} ({position['id']})", file=sys.stderr)
+            return 2
         if result.returncode != 0:
             print(f"ERROR at suite position {index} ({position['id']}):", file=sys.stderr)
             print(result.stderr or result.stdout, file=sys.stderr)
