@@ -50,7 +50,7 @@ class ResearchHarnessTests(unittest.TestCase):
              "pv": ["e2e4", "e7e4"]},
         ])
         with self.assertRaises(EngineError):
-            validate_result(result, chess.Board())
+            validate_result(result, chess.Board(), {"e2e4", "d2d4"})
 
     def test_terminal_position_accepts_no_move(self):
         board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
@@ -108,7 +108,7 @@ for raw in sys.stdin:
                 handle.write(source)
             os.chmod(executable, 0o755)
             with UciProcess("fake", executable, timeout=2) as engine:
-                result = engine.analyze(chess.STARTING_FEN, 1, 25, 1, 16, {"Backend": "metal"})
+                result = engine.analyze(chess.STARTING_FEN, 1, 25, 1, 16, {"Backend": "metal"}, ["e2e4", "d2d4"])
                 self.assertEqual(engine.identity["name"], "TestEngine")
                 self.assertEqual(engine.identity["author"], "ResearchHarness")
                 self.assertEqual(engine.configured_options["Threads"], "1")
@@ -241,6 +241,14 @@ for raw in sys.stdin:
                          ("stockfish", "EvalFile", "/tmp/network.nnue"))
         with self.assertRaises(Exception):
             parse_engine_option("missing-separators")
+
+    def test_validation_rejects_bestmove_outside_searchmoves(self):
+        result = EngineResult("test", "/test", 1, "g1f3", None, [
+            {"rank": 1, "depth": 1, "score_type": "cp", "score": 0, "pv": ["g1f3"]},
+        ])
+        with self.assertRaises(EngineError):
+            validate_result(result, chess.Board(), {"e2e4", "d2d4"})
+
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
         with self.assertRaises(Exception):
