@@ -41,7 +41,9 @@ jobs:
       - name: Run harness unit and UCI integration tests
         run: python -m unittest discover -s tests -p 'test_engine_lab.py' -v
       - name: Check CLI help
-        run: python research/engine_lab.py --help
+        run: |
+          python research/engine_lab.py --help
+          python research/capture_baseline.py --help
   stockfish-smoke:
     name: Build Stockfish and run a real UCI experiment
     runs-on: ubuntu-latest
@@ -66,3 +68,14 @@ jobs:
       - name: Verify the real-engine report
         run: |
           python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-report.json"); r=json.load(open(p)); assert len(r["engines"]) == 1; assert r["engines"][0]["bestmove"] in {x["move"] for x in r["portfolio_ranking"]}; assert r["engines"][0]["lines"]; print("Real Stockfish UCI smoke test passed")'
+      - name: Capture the built-in performance baseline
+        run: python research/capture_baseline.py --engine src/stockfish --output-dir "$RUNNER_TEMP/stockfish-baseline"
+      - name: Verify baseline manifest
+        run: |
+          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-baseline", "manifest.json"); r=json.load(open(p)); assert len(r["engine"]["sha256"]) == 64; assert r["bench"]["returncode"] == 0; assert r["bench"]["metrics"]["nodes"] > 0; print("Stockfish baseline capture passed")'
+      - name: Upload CI baseline artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockfish-ci-baseline
+          path: ${{ runner.temp }}/stockfish-baseline/
+          if-no-files-found: error
