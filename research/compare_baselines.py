@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
+import subprocess
 from pathlib import Path
+
+try:
+    from research.capture_baseline import parse_bench_metrics
+except ModuleNotFoundError:
+    from capture_baseline import parse_bench_metrics
 
 
 def load_manifest(path: Path) -> dict:
@@ -88,12 +95,12 @@ def compare(baseline: dict, candidate: dict) -> dict:
     comparable = all(checks.values())
     verdict = "not-comparable"
     if comparable and nps_change is not None:
-        if nps_change > 1.0:
+        if nps_change > 3.0:
             verdict = "faster"
-        elif nps_change < -1.0:
+        elif nps_change < -3.0:
             verdict = "slower"
         else:
-            verdict = "within-1-percent"
+            verdict = "within-3-percent"
 
     return {
         "comparable": comparable,
@@ -123,16 +130,110 @@ def compare(baseline: dict, candidate: dict) -> dict:
     }
 
 
+
+def run_bench(engine_path: str, timeout: int) -> dict:
+    path = Path(engine_path).expanduser().resolve()
+    proc = subprocess.run(
+        [str(path), "bench"], cwd=str(path.parent),
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, timeout=timeout, check=False,
+    )
+    return {
+        "engine": str(path),
+        "returncode": proc.returncode,
+        "metrics": parse_bench_metrics(proc.stdout),
+    }
+
+
+def paired_benchmark(baseline_path: str, candidate_path: str,
+                     runs: int, timeout: int) -> dict:
+    engines = {"baseline": baseline_path, "candidate": candidate_path}
+    warmups = {}
+    for label in ("baseline", "candidate"):
+        warmups[label] = run_bench(engines[label], timeout)
+
+    pairs = []
+    for index in range(runs):
+        order = ("baseline", "candidate") if index % 2 == 0 else ("candidate", "baseline")
+        pair = {"pair": index + 1, "order": list(order)}
+        for label in order:
+            pair[label] = run_bench(engines[label], timeout)
+        base = pair["baseline"]["metrics"]
+        cand = pair["candidate"]["metrics"]
+        base_nps, cand_nps = base.get("nodes_per_second"), cand.get("nodes_per_second")
+        pair["nps_change_percent"] = (
+            ((cand_nps / base_nps) - 1.0) * 100.0
+            if base_nps and cand_nps else None
+        )
+        pairs.append(pair)
+
+    all_runs = [*warmups.values()]
+    for pair in pairs:
+        all_runs.extend([pair["baseline"], pair["candidate"]])
+    successful = all(
+        item["returncode"] == 0
+        and item["metrics"].get("nodes") is not None
+        and item["metrics"].get("nodes_per_second") is not None
+        for item in all_runs
+    )
+    node_counts = [item["metrics"].get("nodes") for item in all_runs]
+    all_nodes_equal = bool(node_counts) and len(set(node_counts)) == 1
+    base_nps = [pair["baseline"]["metrics"]["nodes_per_second"] for pair in pairs
+                if pair["baseline"]["metrics"].get("nodes_per_second") is not None]
+    cand_nps = [pair["candidate"]["metrics"]["nodes_per_second"] for pair in pairs
+                if pair["candidate"]["metrics"].get("nodes_per_second") is not None]
+    deltas = [pair["nps_change_percent"] for pair in pairs
+              if pair["nps_change_percent"] is not None]
+    return {
+        "runs_per_engine": runs,
+        "warmups": warmups,
+        "pairs": pairs,
+        "baseline_median_nps": int(statistics.median(base_nps)) if base_nps else None,
+        "candidate_median_nps": int(statistics.median(cand_nps)) if cand_nps else None,
+        "median_paired_nps_change_percent": statistics.median(deltas) if deltas else None,
+        "successful": successful,
+        "all_nodes_equal": all_nodes_equal,
+        "interpretation": "Alternating paired bench runs reduce order drift; this remains a performance fingerprint, not an Elo result.",
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--paired-runs", type=int, default=0,
+                        help="Alternating paired bench repetitions per engine")
+    parser.add_argument("--bench-timeout", type=int, default=600)
     parser.add_argument("--require-comparable", action="store_true")
     args = parser.parse_args()
 
     try:
-        result = compare(load_manifest(args.baseline), load_manifest(args.candidate))
+        baseline = load_manifest(args.baseline)
+        candidate = load_manifest(args.candidate)
+        result = compare(baseline, candidate)
+        if args.paired_runs:
+            if args.paired_runs < 1 or args.bench_timeout < 1:
+                parser.error("paired-runs and bench-timeout must be positive")
+            paired = paired_benchmark(
+                baseline["engine"]["path"], candidate["engine"]["path"],
+                args.paired_runs, args.bench_timeout,
+            )
+            result["paired_benchmark"] = paired
+            result["checks"]["paired_bench_runs_succeeded"] = paired["successful"]
+            result["checks"]["paired_bench_node_counts_equal"] = paired["all_nodes_equal"]
+            result["comparable"] = result["comparable"] and paired["successful"] and paired["all_nodes_equal"]
+            paired_change = paired["median_paired_nps_change_percent"]
+            if paired_change is not None:
+                result["change"]["nps_percent"] = paired_change
+                if not result["comparable"]:
+                    result["change"]["verdict"] = "not-comparable"
+                elif paired_change > 3.0:
+                    result["change"]["verdict"] = "faster"
+                elif paired_change < -3.0:
+                    result["change"]["verdict"] = "slower"
+                else:
+                    result["change"]["verdict"] = "within-3-percent"
     except (ValueError, KeyError, TypeError) as exc:
         parser.error(str(exc))
 
