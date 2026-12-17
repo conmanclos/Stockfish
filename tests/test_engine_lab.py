@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -115,6 +116,12 @@ for raw in sys.stdin:
             os.chmod(executable, 0o755)
             with UciProcess("fake", executable, timeout=2) as engine:
                 result = engine.analyze(chess.STARTING_FEN, 1, 25, 1, 16, {"Backend": "metal"}, ["e2e4", "d2d4"])
+                cancelled = threading.Event()
+                cancelled.set()
+                with self.assertRaises(EngineError):
+                    engine.analyze(chess.STARTING_FEN, 1, 25, 1, 16,
+                                   {"Backend": "metal"}, ["e2e4"], new_game=False,
+                                   stop_event=cancelled)
                 self.assertEqual(engine.identity["name"], "TestEngine")
                 self.assertEqual(engine.identity["author"], "ResearchHarness")
                 self.assertEqual(engine.configured_options["Threads"], "1")
