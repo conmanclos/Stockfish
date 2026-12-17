@@ -154,8 +154,10 @@ class UciProcess:
 
 
 def validate_result(result: EngineResult, board: "chess.Board") -> None:
-    if not board.legal_moves and result.bestmove in ("(none)", "0000"):
+    if not any(board.legal_moves) and result.bestmove in ("(none)", "0000"):
         return
+    if any(board.legal_moves) and not result.lines:
+        raise EngineError(f"{result.name}: returned no usable principal variation")
     try:
         move = chess.Move.from_uci(result.bestmove)
     except ValueError as exc:
