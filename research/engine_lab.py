@@ -128,6 +128,8 @@ class UciProcess:
         if actual_name is None:
             return False
         rendered = str(value).lower() if isinstance(value, bool) else str(value)
+        if self.configured_options.get(actual_name) == rendered:
+            return True
         self.send(f"setoption name {actual_name} value {rendered}")
         self.configured_options[actual_name] = rendered
         return True
