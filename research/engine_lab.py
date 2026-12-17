@@ -148,7 +148,7 @@ class UciProcess:
             if self.proc.stdin:
                 self.send("quit")
             self.proc.wait(timeout=2)
-        except (OSError, subprocess.TimeoutExpired):
+        except (EngineError, OSError, subprocess.TimeoutExpired):
             self.proc.kill()
             self.proc.wait()
 
@@ -252,15 +252,24 @@ def main() -> int:
     parser.add_argument("--hash-mb", type=int, default=256)
     parser.add_argument("--timeout", type=float, default=30.0,
                         help="Maximum UCI response wait in seconds")
+    parser.add_argument("--output", type=Path,
+                        help="Write the complete JSON report to this path")
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     args = parser.parse_args()
 
-    if args.multipv < 1 or args.total_budget_ms < 1 or args.threads < 1 or args.hash_mb < 1:
-        parser.error("multipv, total-budget-ms, threads, and hash-mb must all be positive")
+    if (args.multipv < 1 or args.total_budget_ms < 1 or args.threads < 1
+            or args.hash_mb < 1 or args.timeout <= 0):
+        parser.error("multipv, total-budget-ms, threads, hash-mb, and timeout must be positive")
+    names = [name for name, _ in args.engine]
+    if len(names) != len(set(names)):
+        parser.error("engine names must be unique")
     if args.total_budget_ms < len(args.engine):
         parser.error("total-budget-ms must be at least the number of configured engines")
     per_engine_ms = args.total_budget_ms // len(args.engine)
-    board = chess.Board(args.fen)
+    try:
+        board = chess.Board(args.fen)
+    except ValueError as exc:
+        parser.error(f"invalid FEN: {exc}")
     if not board.is_valid():
         parser.error("FEN describes an invalid chess position")
 
@@ -269,6 +278,8 @@ def main() -> int:
         resolved = str(Path(executable).expanduser())
         if not Path(resolved).is_file():
             parser.error(f"engine executable does not exist: {resolved}")
+        if not os.access(resolved, os.X_OK):
+            parser.error(f"engine is not executable: {resolved}")
         try:
             with UciProcess(name, resolved, args.timeout) as engine:
                 result = engine.analyze(args.fen, args.multipv, per_engine_ms,
@@ -290,8 +301,15 @@ def main() -> int:
         "portfolio_ranking": aggregate(results),
         "engines": [asdict(result) for result in results],
     }
+    encoded_report = json.dumps(report, indent=2)
+    if args.output:
+        try:
+            args.output.expanduser().write_text(encoded_report + "\\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"ERROR: could not write report: {exc}", file=sys.stderr)
+            return 2
     if args.json:
-        print(json.dumps(report, indent=2))
+        print(encoded_report)
     else:
         print(f"Position: {args.fen}")
         print("Portfolio candidates (rank points are not centipawns):")
