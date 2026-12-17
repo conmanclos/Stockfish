@@ -227,7 +227,9 @@ def main() -> int:
 
     if args.multipv < 1 or args.total_budget_ms < 1 or args.threads < 1 or args.hash_mb < 1:
         parser.error("multipv, total-budget-ms, threads, and hash-mb must all be positive")
-    per_engine_ms = max(1, args.total_budget_ms // len(args.engine))
+    if args.total_budget_ms < len(args.engine):
+        parser.error("total-budget-ms must be at least the number of configured engines")
+    per_engine_ms = args.total_budget_ms // len(args.engine)
     board = chess.Board(args.fen)
     if not board.is_valid():
         parser.error("FEN describes an invalid chess position")
