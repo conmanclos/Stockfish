@@ -17,7 +17,7 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterable
 
@@ -49,6 +49,8 @@ class EngineResult:
     lines: list[dict]
     uci_id_name: str | None = None
     uci_id_author: str | None = None
+    uci_options: list[str] = field(default_factory=list)
+    configured_options: dict[str, str] = field(default_factory=dict)
 
 
 class UciProcess:
@@ -60,6 +62,8 @@ class UciProcess:
         self.lines: queue.Queue[str | None] = queue.Queue()
         self.reader: threading.Thread | None = None
         self.identity: dict[str, str] = {}
+        self.available_options: dict[str, str] = {}
+        self.configured_options: dict[str, str] = {}
 
     def __enter__(self) -> "UciProcess":
         self.proc = subprocess.Popen(
@@ -76,6 +80,9 @@ class UciProcess:
                     self.identity["name"] = line[8:]
                 elif line.startswith("id author "):
                     self.identity["author"] = line[10:]
+                elif line.startswith("option name ") and " type " in line:
+                    option_name = line[len("option name "):].split(" type ", 1)[0]
+                    self.available_options[option_name.lower()] = option_name
             self.send("isready")
             self.until(lambda line: line == "readyok")
             return self
@@ -115,11 +122,21 @@ class UciProcess:
             if predicate(line):
                 return seen
 
+    def set_option(self, name: str, value: str | int | bool) -> bool:
+        actual_name = self.available_options.get(name.lower())
+        if actual_name is None:
+            return False
+        rendered = str(value).lower() if isinstance(value, bool) else str(value)
+        self.send(f"setoption name {actual_name} value {rendered}")
+        self.configured_options[actual_name] = rendered
+        return True
+
     def analyze(self, fen: str, multipv: int, movetime_ms: int,
                 threads: int, hash_mb: int) -> EngineResult:
-        self.send(f"setoption name Threads value {threads}")
-        self.send(f"setoption name Hash value {hash_mb}")
-        self.send(f"setoption name MultiPV value {multipv}")
+        self.set_option("Threads", threads)
+        self.set_option("Hash", hash_mb)
+        self.set_option("MultiPV", multipv)
+        self.set_option("UCI_ShowWDL", True)
         self.send("ucinewgame")
         self.send("isready")
         self.until(lambda line: line == "readyok")
