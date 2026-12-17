@@ -15,6 +15,7 @@ from research.run_suite import load_epd_positions, summarize_positions
 from research.verify_candidate_union import collect_candidates, summarize as summarize_candidate_union
 from research.compare_baselines import compare as compare_baselines
 from research.capture_baseline import parse_macos_hardware_summary
+from research.portfolio_engine import allocate_time_ms, parse_go, parse_position
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
                                   UciProcess, diversity_summary, parse_engine_option, parse_info_lines, validate_result)
 
@@ -359,6 +360,40 @@ Hardware UUID: PRIVATE-UUID
         self.assertNotIn("Hardware UUID", summary)
         self.assertNotIn("PRIVATE-SERIAL", str(summary))
         self.assertNotIn("PRIVATE-UUID", str(summary))
+
+
+    def test_portfolio_position_parser_supports_startpos_and_fen(self):
+        board = parse_position("position startpos moves e2e4 e7e5 g1f3")
+        self.assertEqual(board.ply(), 3)
+        fen_board = parse_position("position fen " + chess.STARTING_FEN)
+        self.assertEqual(fen_board.fen(), chess.STARTING_FEN)
+
+    def test_portfolio_go_parser_extracts_clock_and_searchmoves(self):
+        values, searchmoves, flags = parse_go("go movetime 1000 searchmoves e2e4 d2d4")
+        self.assertEqual(values, {"movetime": 1000})
+        self.assertEqual(searchmoves, ["e2e4", "d2d4"])
+        self.assertEqual(flags, set())
+        clock_values, clock_moves, _ = parse_go(
+            "go wtime 10000 btime 9000 winc 100 binc 100"
+        )
+        self.assertEqual(clock_values["wtime"], 10000)
+        self.assertIsNone(clock_moves)
+        with self.assertRaises(ValueError):
+            parse_go("go movetime 1000 searchmoves")
+
+    def test_portfolio_time_allocation_respects_candidate_share(self):
+        generation, judge = allocate_time_ms(
+            {"movetime": 1000}, set(), chess.Board(), 500, 60
+        )
+        self.assertEqual(generation, 600)
+        self.assertEqual(judge, 400)
+        clock_generation, clock_judge = allocate_time_ms(
+            {"wtime": 10000, "btime": 10000, "winc": 100, "binc": 100},
+            set(), chess.Board(), 500, 60
+        )
+        self.assertGreater(clock_generation, 0)
+        self.assertGreater(clock_judge, 0)
+        self.assertAlmostEqual(clock_generation / (clock_generation + clock_judge), 0.60, delta=0.02)
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
