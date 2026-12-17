@@ -2,10 +2,13 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 import chess
 
 from research.capture_baseline import parse_bench_metrics, parse_uci_identity
+from research.make_opening_book import generate_epd
+from research.run_strength_test import build_command
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
                                   UciProcess, parse_info_lines, validate_result)
 
@@ -139,6 +142,43 @@ for raw in sys.stdin:
         self.assertEqual(identity["author"], "Stockfish developers")
         self.assertEqual(networks["EvalFile"], "nn-123456789abc.nnue")
         self.assertEqual(networks["EvalFileSmall"], "nn-abcdef123456.nnue")
+
+
+    def test_opening_book_generator_validates_san_and_writes_epd(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "openings.txt"
+            source.write_text("Test Ruy|e4 e5 Nf3 Nc6 Bb5 a6\n", encoding="utf-8")
+            records = generate_epd(source)
+        self.assertEqual(len(records), 1)
+        self.assertIn('id "Test Ruy";', records[0])
+        self.assertIn(" w ", records[0])
+
+    def test_opening_book_generator_rejects_illegal_san(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "bad-openings.txt"
+            source.write_text("Bad line|e4 e5 Qh9\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                generate_epd(source)
+
+    def test_fastchess_command_is_paired_and_uses_sprt(self):
+        from argparse import Namespace
+        args = Namespace(
+            fastchess=Path("/tools/fastchess"),
+            baseline=Path("/engines/baseline"),
+            candidate=Path("/engines/candidate"),
+            openings=Path("/books/openings.epd"),
+            tc="10+0.1", threads=1, hash_mb=256, rounds=100000,
+            concurrency=1, seed=20261216, max_moves=400,
+            no_sprt=False, elo0=0.0, elo1=2.0, alpha=0.05, beta=0.05,
+        )
+        command = build_command(args, Path("/results/games.pgn"), Path("/results/run.log"))
+        self.assertEqual(command.count("-engine"), 2)
+        self.assertIn("-repeat", command)
+        self.assertIn("-sprt", command)
+        self.assertIn("option.Threads=1", command)
+        self.assertIn("option.Hash=256", command)
+        self.assertIn("format=epd", command)
+        self.assertIn("model=normalized", command)
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
