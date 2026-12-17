@@ -9,12 +9,13 @@ The existing codebase remains the primary baseline and first optimization target
 
 ## Leela Chess Zero
 
-Lc0 is a genuinely different search/evaluation family: neural policy/value inference guides MCTS/PUCT rather than Stockfish's conventional alpha-beta search. The current Lc0 developer overview describes multiple search algorithms (including classic MCTS, DAG-preview, policyhead, valuehead, and lc3 in development) and multiple neural-network backends. This makes Lc0 a useful diversity candidate, but its inference throughput and network/backend configuration on this M1 Pro must be measured before allocating it a permanent role.
+Lc0 is a genuinely different search/evaluation family: neural policy/value inference guides MCTS/PUCT rather than Stockfish's conventional alpha-beta search. The current Lc0 developer overview describes multiple search algorithms (including classic MCTS, DAG-preview, policyhead, valuehead, and lc3 in development) and multiple neural-network backends. This makes Lc0 a useful diversity candidate, but its inference throughput and network/backend configuration on this M1 Pro must be measured before allocating it a permanent role. Lc0's 2026 contributor roadmap specifically calls out improving its Metal and CoreML backends for Apple devices, so Apple Silicon support is an active engineering area rather than a reason to assume that the default backend is already optimal.
 
 Sources:
 - https://lczero.org/dev/overview/
 - https://lczero.org/dev/lc0/architecture/
-- https://lczero.org/dev/wiki/technical-explanation-of-leela-chess-zero/
+- https://lczero.org/dev/backend/
+- https://lczero.org/contribute/gsoc/2026/
 
 ## Ethereal
 
@@ -35,7 +36,7 @@ Sources:
 
 ## Current architecture conclusion
 
-Do not start by launching three full-strength engines concurrently or building a learned judge. The first useful experiment is to measure whether candidate diversity changes the candidate set and whether rank-only aggregation can be validated against a standalone Stockfish decision under a fixed total search-time budget. Lc0 is the most structurally distinct candidate to investigate first. Ethereal is a secondary alpha-beta comparator, conditional on its network/build availability and licensing. The default validated playing configuration remains the preserved Stockfish baseline until paired-game evidence says otherwise.
+Do not start by launching three full-strength engines concurrently or building a learned judge. The first useful experiment is to measure whether candidate diversity changes the candidate set and whether rank-only aggregation can be validated against a standalone Stockfish decision under a fixed total requested-movetime budget, followed by a later experiment that normalizes actual compute (nodes, CPU time, and hardware utilization). Wall-clock movetime alone is not a complete compute-equivalence measure. Lc0 is the most structurally distinct candidate to investigate first. Ethereal is a secondary alpha-beta comparator, conditional on its network/build availability and licensing. The default validated playing configuration remains the preserved Stockfish baseline until paired-game evidence says otherwise.
 
 ## Next experiments
 
