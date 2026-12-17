@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import queue
 import re
 import subprocess
@@ -162,13 +163,16 @@ class UciProcess:
                             self.identity.get("name"), self.identity.get("author"))
 
     def __exit__(self, exc_type, exc, tb) -> None:
-        if self.proc and self.proc.poll() is None:
-            try:
-                self.send("quit")
-                self.proc.wait(timeout=2)
-            except Exception:
-                self.proc.kill()
-                self.proc.wait()
+        if not self.proc or self.proc.poll() is not None:
+            return
+        try:
+            if self.proc.stdin:
+                self.proc.stdin.write("quit\\n")
+                self.proc.stdin.flush()
+            self.proc.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            self.proc.kill()
+            self.proc.wait()
 
 
 def validate_result(result: EngineResult, board: "chess.Board") -> None:
