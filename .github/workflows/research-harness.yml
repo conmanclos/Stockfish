@@ -55,6 +55,8 @@ jobs:
           python research/verify_candidate_union.py --help
           python research/capture_baseline.py --help
           python research/compare_baselines.py --help
+          python research/portfolio_engine.py --help
+          python research/smoke_portfolio_uci.py --help
           bash -n research/run_m1_portfolio.sh
           python research/make_opening_book.py --help
           python research/make_opening_book.py --input research/opening_lines.txt --output "$RUNNER_TEMP/openings.epd"
