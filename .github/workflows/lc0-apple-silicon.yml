@@ -15,6 +15,7 @@ on:
       - ".github/workflows/lc0-apple-silicon.yml"
   pull_request:
     paths:
+      - "src/**"
       - "research/engine_lab.py"
       - "research/run_suite.py"
       - "research/make_opening_book.py"
