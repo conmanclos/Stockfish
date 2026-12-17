@@ -9,6 +9,7 @@ import chess
 from research.capture_baseline import parse_bench_metrics, parse_uci_identity
 from research.make_opening_book import generate_epd
 from research.run_strength_test import build_command
+from research.run_suite import load_epd_positions, summarize_positions
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
                                   UciProcess, diversity_summary, parse_info_lines, validate_result)
 
@@ -198,6 +199,38 @@ for raw in sys.stdin:
         self.assertEqual(summary["pairwise"][0]["shared_candidates"], 1)
         self.assertAlmostEqual(summary["pairwise"][0]["jaccard_overlap"], 1 / 3)
         self.assertTrue(summary["pairwise"][0]["bestmove_agreement"] is False)
+
+
+    def test_epd_suite_loader_preserves_position_ids(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "suite.epd"
+            path.write_text(
+                'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - id "Opening A";\n',
+                encoding="utf-8",
+            )
+            positions = load_epd_positions(path)
+        self.assertEqual(len(positions), 1)
+        self.assertEqual(positions[0]["id"], "Opening A")
+        self.assertEqual(positions[0]["fen"], chess.STARTING_FEN)
+
+    def test_suite_summary_aggregates_disagreement_and_overlap(self):
+        positions = [
+            {"analysis": {"candidate_diversity": {
+                "all_bestmoves_agree": False,
+                "candidate_union_size": 3,
+                "pairwise": [{"jaccard_overlap": 1 / 3}],
+            }}},
+            {"analysis": {"candidate_diversity": {
+                "all_bestmoves_agree": True,
+                "candidate_union_size": 2,
+                "pairwise": [{"jaccard_overlap": 1.0}],
+            }}},
+        ]
+        summary = summarize_positions(positions, 2)
+        self.assertEqual(summary["position_count"], 2)
+        self.assertEqual(summary["bestmove_agreement_rate"], 0.5)
+        self.assertEqual(summary["mean_candidate_union_size"], 2.5)
+        self.assertAlmostEqual(summary["mean_pairwise_jaccard_overlap"], 2 / 3)
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
