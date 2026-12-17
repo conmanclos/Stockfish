@@ -156,7 +156,7 @@ class UciProcess:
         self.send(f"position fen {fen}")
         started = time.monotonic()
         if searchmoves:
-            self.send("go searchmoves " + " ".join(searchmoves) + f" movetime {movetime_ms}")
+            self.send(f"go movetime {movetime_ms} searchmoves " + " ".join(searchmoves))
         else:
             self.send(f"go movetime {movetime_ms}")
         output = self.until(lambda line: line.startswith("bestmove "))
