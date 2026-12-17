@@ -88,7 +88,7 @@ jobs:
           ref: 319f46bc3e311ea4d6aba1a9fe02d3d1fa932211
           path: fastchess-src
       - name: Build Fastchess
-        run: make -C fastchess-src -j2
+        run: make -C fastchess-src/app -j2 BINARY_PATH=../
       - name: Generate pilot opening suite
         run: python research/make_opening_book.py --input research/opening_lines.txt --output "$RUNNER_TEMP/openings.epd"
       - name: Run multi-position Stockfish analysis suite
