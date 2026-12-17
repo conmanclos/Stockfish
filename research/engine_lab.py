@@ -133,37 +133,12 @@ class UciProcess:
         bestmove = tokens[1] if len(tokens) > 1 else ""
         ponder = tokens[tokens.index("ponder") + 1] if "ponder" in tokens else None
 
-        latest: dict[int, dict] = {}
-        for line in output:
-            if not line.startswith("info "):
-                continue
-            depth_match, mpv_match = INFO_DEPTH.search(line), INFO_MULTIPV.search(line)
-            score_match, pv_match = INFO_SCORE.search(line), INFO_PV.search(line)
-            if not (depth_match and score_match and pv_match):
-                continue
-            rank = int(mpv_match.group(1)) if mpv_match else 1
-            depth = int(depth_match.group(1))
-            previous = latest.get(rank)
-            if previous is not None and depth < previous["depth"]:
-                continue
-            kind, raw_score = score_match.groups()
-            pv = pv_match.group(1).split()
-            nodes_match, nps_match, wdl_match = (INFO_NODES.search(line),
-                                                  INFO_NPS.search(line),
-                                                  INFO_WDL.search(line))
-            latest[rank] = {
-                "rank": rank, "depth": depth,
-                "score_type": kind, "score": int(raw_score),
-                "nodes": int(nodes_match.group(1)) if nodes_match else None,
-                "nps": int(nps_match.group(1)) if nps_match else None,
-                "wdl": [int(value) for value in wdl_match.groups()] if wdl_match else None,
-                "pv": pv,
-            }
+        parsed_lines = parse_info_lines(output)
 
         if not bestmove:
             raise EngineError(f"{self.name}: returned an empty bestmove")
         return EngineResult(self.name, self.executable, elapsed, bestmove, ponder,
-                            [latest[key] for key in sorted(latest)],
+                            parsed_lines,
                             self.identity.get("name"), self.identity.get("author"))
 
     def __exit__(self, exc_type, exc, tb) -> None:
@@ -177,6 +152,36 @@ class UciProcess:
             self.proc.kill()
             self.proc.wait()
 
+
+def parse_info_lines(output: Iterable[str]) -> list[dict]:
+    """Keep the deepest complete MultiPV record for each rank."""
+    latest: dict[int, dict] = {}
+    for line in output:
+        if not line.startswith("info "):
+            continue
+        depth_match = INFO_DEPTH.search(line)
+        mpv_match = INFO_MULTIPV.search(line)
+        score_match = INFO_SCORE.search(line)
+        pv_match = INFO_PV.search(line)
+        if not (depth_match and score_match and pv_match):
+            continue
+        rank = int(mpv_match.group(1)) if mpv_match else 1
+        depth = int(depth_match.group(1))
+        if rank in latest and depth < latest[rank]["depth"]:
+            continue
+        kind, raw_score = score_match.groups()
+        nodes_match = INFO_NODES.search(line)
+        nps_match = INFO_NPS.search(line)
+        wdl_match = INFO_WDL.search(line)
+        latest[rank] = {
+            "rank": rank, "depth": depth,
+            "score_type": kind, "score": int(raw_score),
+            "nodes": int(nodes_match.group(1)) if nodes_match else None,
+            "nps": int(nps_match.group(1)) if nps_match else None,
+            "wdl": [int(value) for value in wdl_match.groups()] if wdl_match else None,
+            "pv": pv_match.group(1).split(),
+        }
+    return [latest[key] for key in sorted(latest)]
 
 def validate_result(result: EngineResult, board: "chess.Board") -> None:
     if not any(board.legal_moves) and result.bestmove in ("(none)", "0000"):
