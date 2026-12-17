@@ -11,6 +11,7 @@ from research.make_opening_book import generate_epd
 from research.run_strength_test import build_command
 from research.run_suite import load_epd_positions, summarize_positions
 from research.verify_candidate_union import collect_candidates, summarize as summarize_candidate_union
+from research.compare_baselines import compare as compare_baselines
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
                                   UciProcess, diversity_summary, parse_engine_option, parse_info_lines, validate_result)
 
@@ -284,6 +285,53 @@ for raw in sys.stdin:
         self.assertEqual(summary["analyzed_position_count"], 1)
         self.assertEqual(summary["skipped_position_count"], 1)
         self.assertEqual(summary["judge_selected_new_candidate_count"], 1)
+
+
+    def test_benchmark_comparison_requires_matching_workload(self):
+        base = {
+            "source": {"commit": "baseline"},
+            "host": {"system": "Darwin", "release": "15.0", "cpu": {"machine": "arm64"}},
+            "engine": {
+                "sha256": "base",
+                "compiler": {"returncode": 0, "output": "Compilation architecture : ARM64\nCompilation settings : 64bit NEON"},
+                "uci_exit_code": 0,
+                "supported_networks": {"EvalFile": {"sha256": "network"}},
+            },
+            "bench": {"returncode": 0, "metrics": {
+                "nodes": 1000, "total_time_ms": 1000, "nodes_per_second": 1000,
+            }},
+        }
+        candidate = json.loads(json.dumps(base))
+        candidate["source"]["commit"] = "candidate"
+        candidate["engine"]["sha256"] = "candidate"
+        candidate["bench"]["metrics"]["total_time_ms"] = 900
+        candidate["bench"]["metrics"]["nodes_per_second"] = 1111
+        result = compare_baselines(base, candidate)
+        self.assertTrue(result["comparable"])
+        self.assertEqual(result["change"]["verdict"], "faster")
+        self.assertAlmostEqual(result["change"]["nps_percent"], 11.1, places=1)
+
+    def test_benchmark_comparison_rejects_different_network_or_node_count(self):
+        base = {
+            "source": {"commit": "baseline"},
+            "host": {"system": "Linux", "release": "1", "cpu": {"machine": "x86_64"}},
+            "engine": {
+                "sha256": "base",
+                "compiler": {"returncode": 0, "output": "Compilation architecture : x86-64"},
+                "uci_exit_code": 0,
+                "supported_networks": {"EvalFile": {"sha256": "network-a"}},
+            },
+            "bench": {"returncode": 0, "metrics": {
+                "nodes": 1000, "total_time_ms": 1000, "nodes_per_second": 1000,
+            }},
+        }
+        candidate = json.loads(json.dumps(base))
+        candidate["engine"]["supported_networks"]["EvalFile"]["sha256"] = "network-b"
+        candidate["bench"]["metrics"]["nodes"] = 1001
+        result = compare_baselines(base, candidate)
+        self.assertFalse(result["comparable"])
+        self.assertFalse(result["checks"]["same_network_hashes"])
+        self.assertFalse(result["checks"]["same_bench_node_count"])
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
