@@ -45,7 +45,7 @@ class ResearchHarnessTests(unittest.TestCase):
 
     def test_terminal_position_accepts_no_move(self):
         board = chess.Board("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")
-        self.assertFalse(board.legal_moves)
+        self.assertFalse(any(board.legal_moves))
         validate_result(EngineResult("test", "/test", 1, "(none)", None, []), board)
 
     def test_engine_spec_requires_name_and_path(self):
