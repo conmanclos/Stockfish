@@ -13,6 +13,7 @@ import os
 import platform
 import re
 import subprocess
+import statistics
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -104,6 +105,8 @@ def main() -> int:
     parser.add_argument("--engine", type=Path, default=Path("src/stockfish"))
     parser.add_argument("--source-root", type=Path,
                         help="Git worktree used for source metadata and network lookup")
+    parser.add_argument("--bench-runs", type=int, default=1,
+                        help="Repeated bench runs; the manifest records median metrics")
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--timeout-seconds", type=int, default=900)
     args = parser.parse_args()
@@ -113,8 +116,8 @@ def main() -> int:
         parser.error(f"engine binary does not exist: {engine}")
     if not os.access(engine, os.X_OK):
         parser.error(f"engine binary is not executable: {engine}")
-    if args.timeout_seconds < 1:
-        parser.error("timeout-seconds must be positive")
+    if args.timeout_seconds < 1 or args.bench_runs < 1:
+        parser.error("timeout-seconds and bench-runs must be positive")
 
     root = args.source_root.expanduser().resolve() if args.source_root else Path(__file__).resolve().parents[1]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -130,12 +133,34 @@ def main() -> int:
     compiler = run([str(engine), "compiler"], timeout=30)
     uci = run([str(engine)], timeout=30, input_text="uci\nquit\n")
     identity, network_names = parse_uci_identity(uci["output"])
-    bench = run([str(engine), "bench"], timeout=args.timeout_seconds)
+    bench_runs = []
+    for run_index in range(1, args.bench_runs + 1):
+        bench_run = run([str(engine), "bench"], timeout=args.timeout_seconds)
+        bench_runs.append({
+            "run": run_index,
+            "returncode": bench_run["returncode"],
+            "error": bench_run.get("error"),
+            "metrics": parse_bench_metrics(bench_run["output"]),
+            "output": bench_run["output"],
+        })
+    metric_keys = ("nodes", "total_time_ms", "nodes_per_second")
+    median_metrics = {}
+    for key in metric_keys:
+        values = [item["metrics"][key] for item in bench_runs if item["metrics"][key] is not None]
+        median_metrics[key] = int(statistics.median(values)) if values else None
+    bench_output = "\n\n".join("===== BENCH RUN " + str(item["run"]) + " =====\n" + item["output"] for item in bench_runs)
+    bench = {
+        "returncode": 0 if all(item["returncode"] == 0 for item in bench_runs) else 1,
+        "error": next((item["error"] for item in bench_runs if item["error"]), None),
+        "metrics": median_metrics,
+        "runs": [{key: value for key, value in item.items() if key != "output"} for item in bench_runs],
+        "timeout_seconds": args.timeout_seconds,
+        "output_file": "bench.txt",
+    }
 
     (output_dir / "compiler.txt").write_text(compiler["output"], encoding="utf-8")
     (output_dir / "uci.txt").write_text(uci["output"], encoding="utf-8")
-    (output_dir / "bench.txt").write_text(bench["output"], encoding="utf-8")
-
+    (output_dir / "bench.txt").write_text(bench_output, encoding="utf-8")
     cpu = {
         "machine": platform.machine(),
         "processor": platform.processor(),
@@ -167,7 +192,8 @@ def main() -> int:
         "bench": {
             "returncode": bench["returncode"],
             "error": bench.get("error"),
-            "metrics": parse_bench_metrics(bench["output"]),
+            "metrics": bench["metrics"],
+            "runs": bench["runs"],
             "timeout_seconds": args.timeout_seconds,
             "output_file": "bench.txt",
         },
