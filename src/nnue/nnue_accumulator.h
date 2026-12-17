@@ -126,6 +126,9 @@ class AccumulatorStack {
     [[nodiscard]] std::array<usize, COLOR_NB>
     find_last_usable_accumulators(const Position& pos) const noexcept;
 
+    [[nodiscard]] usize
+    find_last_usable_accumulator(Color perspective, int psqBlock, usize idx) const noexcept;
+
     void forward_update_incremental(Color                     perspective,
                                     const Position&           pos,
                                     const FeatureTransformer& featureTransformer,
