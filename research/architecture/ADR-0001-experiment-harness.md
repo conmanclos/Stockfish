@@ -8,7 +8,7 @@
 
 Build a small, reproducible UCI experiment harness before integrating a permanent multi-engine coordinator, opponent simulator, LLM judge, or learned move ranker.
 
-The first harness treats each engine as an independent source of candidate moves and principal variations. It validates every reported best move and every PV against the supplied FEN, preserves each engine's original score representation, and aggregates candidates using ordinal rank points only.
+The first harness treats each engine as an independent source of candidate moves and principal variations. It splits one configured total search-time budget evenly across the participating engines, validates every reported best move and every PV against the supplied FEN, preserves each engine's original score representation, and aggregates candidates using ordinal rank points only.
 
 ## Why this is the first step
 
@@ -28,7 +28,7 @@ The first harness treats each engine as an independent source of candidate moves
 ## Initial acceptance criteria
 
 - UCI handshake and readiness complete within a bounded timeout.
-- Engine analyses run with explicit per-engine Threads, Hash, MultiPV, and movetime.
+- Engine analyses run with explicit per-engine Threads, Hash, MultiPV, and an equal share of one total configured search-time budget.
 - Best moves and complete reported PVs are legal from the input position.
 - Original engine score type/value, depth, PV, and elapsed time are retained.
 - Cross-engine aggregation uses ranks, not mixed centipawn or mate scores.
