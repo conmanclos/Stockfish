@@ -154,6 +154,8 @@ class UciProcess:
 
 
 def validate_result(result: EngineResult, board: "chess.Board") -> None:
+    if not board.legal_moves and result.bestmove in ("(none)", "0000"):
+        return
     try:
         move = chess.Move.from_uci(result.bestmove)
     except ValueError as exc:
@@ -212,7 +214,8 @@ def main() -> int:
     parser.add_argument("--engine", action="append", type=parse_engine, required=True,
                         metavar="NAME=PATH", help="Repeat for each independent UCI engine")
     parser.add_argument("--multipv", type=int, default=5)
-    parser.add_argument("--movetime-ms", type=int, default=1500)
+    parser.add_argument("--total-budget-ms", type=int, default=1500,
+                        help="Total engine search time, split evenly across configured engines")
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--hash-mb", type=int, default=256)
     parser.add_argument("--timeout", type=float, default=30.0,
@@ -220,8 +223,9 @@ def main() -> int:
     parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
     args = parser.parse_args()
 
-    if args.multipv < 1 or args.movetime_ms < 1 or args.threads < 1 or args.hash_mb < 1:
-        parser.error("multipv, movetime-ms, threads, and hash-mb must all be positive")
+    if args.multipv < 1 or args.total_budget_ms < 1 or args.threads < 1 or args.hash_mb < 1:
+        parser.error("multipv, total-budget-ms, threads, and hash-mb must all be positive")
+    per_engine_ms = max(1, args.total_budget_ms // len(args.engine))
     board = chess.Board(args.fen)
     if not board.is_valid():
         parser.error("FEN describes an invalid chess position")
@@ -233,7 +237,7 @@ def main() -> int:
             parser.error(f"engine executable does not exist: {resolved}")
         try:
             with UciProcess(name, resolved, args.timeout) as engine:
-                result = engine.analyze(args.fen, args.multipv, args.movetime_ms,
+                result = engine.analyze(args.fen, args.multipv, per_engine_ms,
                                         args.threads, args.hash_mb)
             validate_result(result, board)
             results.append(result)
@@ -243,7 +247,9 @@ def main() -> int:
 
     report = {
         "fen": args.fen,
-        "budget": {"movetime_ms_per_engine": args.movetime_ms,
+        "budget": {"total_search_ms": args.total_budget_ms,
+                   "allocated_search_ms_per_engine": per_engine_ms,
+                   "engine_count": len(args.engine),
                    "threads_per_engine": args.threads, "hash_mb_per_engine": args.hash_mb,
                    "multipv": args.multipv},
         "aggregation": "ordinal_rank_points_only; engine centipawn/mate scores are preserved, never averaged",
