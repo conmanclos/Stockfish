@@ -42,3 +42,27 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_engine_lab.py' -v
       - name: Check CLI help
         run: python research/engine_lab.py --help
+  stockfish-smoke:
+    name: Build Stockfish and run a real UCI experiment
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install research dependency
+        run: python -m pip install -r requirements-research.txt
+      - name: Build the unchanged Stockfish source
+        run: make -C src -j2 build ARCH=x86-64
+      - name: Run the research harness against Stockfish
+        run: |
+          python research/engine_lab.py \
+            --fen "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" \
+            --engine "stockfish=src/stockfish" \
+            --multipv 3 --total-budget-ms 1200 --threads 1 --hash-mb 64 \
+            --timeout 60 --json --output "$RUNNER_TEMP/stockfish-report.json"
+      - name: Verify the real-engine report
+        run: |
+          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-report.json"); r=json.load(open(p)); assert len(r["engines"]) == 1; assert r["engines"][0]["bestmove"] in {x["move"] for x in r["portfolio_ranking"]}; assert r["engines"][0]["lines"]; print("Real Stockfish UCI smoke test passed")'
