@@ -65,6 +65,8 @@ def compare(baseline: dict, candidate: dict) -> dict:
 
     base_networks = network_fingerprint(baseline)
     candidate_networks = network_fingerprint(candidate)
+    base_compiler = compiler_fingerprint(baseline)
+    candidate_compiler = compiler_fingerprint(candidate)
     base_hardware = baseline["host"]["cpu"].get("hardware_summary")
     candidate_hardware = candidate["host"]["cpu"].get("hardware_summary")
     checks = {
@@ -76,8 +78,7 @@ def compare(baseline: dict, candidate: dict) -> dict:
         == candidate["host"]["cpu"].get("logical_cpu_count"),
         "same_hardware_model_when_available": (base_hardware is None and candidate_hardware is None)
         or (base_hardware is not None and base_hardware == candidate_hardware),
-        "same_compiler_configuration": compiler_fingerprint(baseline)
-        == compiler_fingerprint(candidate),
+        "same_compiler_configuration": bool(base_compiler) and base_compiler == candidate_compiler,
         "same_network_hashes": bool(base_networks)
         and base_networks == candidate_networks
         and all(value is not None for value in base_networks.values()),
@@ -234,7 +235,7 @@ def main() -> int:
                     result["change"]["verdict"] = "slower"
                 else:
                     result["change"]["verdict"] = "within-3-percent"
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 
     output = args.output.expanduser().resolve()
