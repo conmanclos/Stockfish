@@ -88,6 +88,8 @@ def network_manifest(engine_dir: Path, root: Path, names: dict[str, str]) -> dic
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", type=Path, default=Path("src/stockfish"))
+    parser.add_argument("--source-root", type=Path,
+                        help="Git worktree used for source metadata and network lookup")
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--timeout-seconds", type=int, default=900)
     args = parser.parse_args()
@@ -100,7 +102,7 @@ def main() -> int:
     if args.timeout_seconds < 1:
         parser.error("timeout-seconds must be positive")
 
-    root = Path(__file__).resolve().parents[1]
+    root = args.source_root.expanduser().resolve() if args.source_root else Path(__file__).resolve().parents[1]
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     output_dir = (args.output_dir or (root / "research" / "results" / f"baseline-{stamp}")).expanduser()
     source_manifest = {
