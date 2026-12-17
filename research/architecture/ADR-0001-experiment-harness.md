@@ -8,7 +8,7 @@
 
 Build a small, reproducible UCI experiment harness before integrating a permanent multi-engine coordinator, opponent simulator, LLM judge, or learned move ranker.
 
-The first harness treats each engine as an independent source of candidate moves and principal variations. It splits one configured total search-time budget evenly across the participating engines, validates every reported best move and every PV against the supplied FEN, preserves each engine's original score representation, and aggregates candidates using ordinal rank points only.
+The first harness treats each engine as an independent source of candidate moves and principal variations. It splits one configured total requested movetime evenly across participating engines, validates every reported best move and every PV against the supplied FEN, preserves each engine's original score representation, and aggregates candidates using ordinal rank points only. This is a wall-time allocation, not a node or CPU-cycle budget; engine thread count and hardware determine actual compute consumption.
 
 ## Why this is the first step
 
@@ -28,7 +28,7 @@ The first harness treats each engine as an independent source of candidate moves
 ## Initial acceptance criteria
 
 - UCI handshake and readiness complete within a bounded timeout.
-- Engine analyses run with explicit per-engine Threads, Hash, MultiPV, and an equal share of one total configured search-time budget.
+- Engine analyses run with explicit per-engine Threads, Hash, MultiPV, and an equal share of one total configured requested movetime budget.
 - Best moves and complete reported PVs are legal from the input position.
 - Original engine score type/value, depth, PV, and elapsed time are retained.
 - Cross-engine aggregation uses ranks, not mixed centipawn or mate scores.
@@ -37,4 +37,4 @@ The first harness treats each engine as an independent source of candidate moves
 
 ## Reconsideration triggers
 
-Replace or extend this design if controlled experiments show that a different candidate-generation, calibration, or search-coordination method improves playing strength at the same total compute budget. A component that fails to improve measured results should remain optional or be removed.
+Replace or extend this design if controlled experiments show that a different candidate-generation, calibration, or search-coordination method improves playing strength at the same explicitly measured compute budget (not merely equal wall-clock movetime). A component that fails to improve measured results should remain optional or be removed.
