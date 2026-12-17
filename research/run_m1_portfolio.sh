@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 if ! command -v brew >/dev/null 2>&1; then
@@ -15,7 +15,7 @@ if ! command -v lc0 >/dev/null 2>&1; then
 fi
 
 LC0_BIN="$(command -v lc0)"
-STOCKFISH_BIN="\${STOCKFISH_BIN:-src/stockfish}"
+STOCKFISH_BIN="${STOCKFISH_BIN:-src/stockfish}"
 
 if [[ ! -x "$STOCKFISH_BIN" ]]; then
   echo "Stockfish binary not found or not executable: $STOCKFISH_BIN" >&2
@@ -23,7 +23,7 @@ if [[ ! -x "$STOCKFISH_BIN" ]]; then
   exit 1
 fi
 
-if [[ -n "\${LC0_WEIGHTS:-}" ]]; then
+if [[ -n "${LC0_WEIGHTS:-}" ]]; then
   LC0_WEIGHTS="$(cd "$(dirname "$LC0_WEIGHTS")" && pwd)/$(basename "$LC0_WEIGHTS")"
 else
   LC0_PREFIX="$(brew --prefix lc0)"
@@ -42,7 +42,7 @@ if [[ -z "$LC0_WEIGHTS" || ! -f "$LC0_WEIGHTS" ]]; then
 fi
 
 python3 research/make_opening_book.py
-OUT="\${OUT:-research/results/m1-portfolio-$(date -u +%Y%m%dT%H%M%SZ).json}"
+OUT="${OUT:-research/results/m1-portfolio-$(date -u +%Y%m%dT%H%M%SZ).json}"
 
 python3 research/run_suite.py \
   --epd research/openings.epd \
