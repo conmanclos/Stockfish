@@ -225,6 +225,39 @@ def validate_result(result: EngineResult, board: "chess.Board") -> None:
             replay.push(candidate)
 
 
+def diversity_summary(results: Iterable[EngineResult]) -> dict:
+    """Quantify candidate overlap without treating diversity as playing strength."""
+    engines = list(results)
+    candidates = {
+        result.name: [line["pv"][0] for line in result.lines if line.get("pv")]
+        for result in engines
+    }
+    support: dict[str, list[str]] = {}
+    for name, moves in candidates.items():
+        for move in set(moves):
+            support.setdefault(move, []).append(name)
+    pairwise = []
+    for index, left in enumerate(engines):
+        for right in engines[index + 1:]:
+            left_set, right_set = set(candidates[left.name]), set(candidates[right.name])
+            union = left_set | right_set
+            pairwise.append({
+                "engine_a": left.name, "engine_b": right.name,
+                "candidate_count_a": len(left_set), "candidate_count_b": len(right_set),
+                "shared_candidates": len(left_set & right_set),
+                "jaccard_overlap": len(left_set & right_set) / len(union) if union else None,
+                "bestmove_agreement": left.bestmove == right.bestmove,
+            })
+    bestmoves = {result.bestmove for result in engines}
+    return {
+        "engine_count": len(engines),
+        "candidate_union_size": len(support),
+        "candidate_support": {move: sorted(names) for move, names in sorted(support.items())},
+        "per_engine_candidates": candidates,
+        "pairwise": pairwise,
+        "all_bestmoves_agree": len(bestmoves) == 1 if len(engines) > 1 else None,
+    }
+
 def aggregate(results: Iterable[EngineResult]) -> list[dict]:
     """Aggregate ordinal preferences only; never mix engine score units."""
     scores: dict[str, int] = {}
@@ -318,6 +351,7 @@ def main() -> int:
                    "multipv": args.multipv},
         "aggregation": "ordinal_rank_points_only; engine centipawn/mate scores are preserved, never averaged",
         "portfolio_ranking": aggregate(results),
+        "candidate_diversity": diversity_summary(results),
         "engines": [asdict(result) for result in results],
     }
     encoded_report = json.dumps(report, indent=2)
