@@ -10,7 +10,7 @@ from research.capture_baseline import parse_bench_metrics, parse_uci_identity
 from research.make_opening_book import generate_epd
 from research.run_strength_test import build_command
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
-                                  UciProcess, parse_info_lines, validate_result)
+                                  UciProcess, diversity_summary, parse_info_lines, validate_result)
 
 
 class ResearchHarnessTests(unittest.TestCase):
@@ -179,6 +179,25 @@ for raw in sys.stdin:
         self.assertIn("option.Hash=256", command)
         self.assertIn("format=epd", command)
         self.assertIn("model=normalized", command)
+
+
+    def test_candidate_diversity_reports_overlap_without_mixing_scores(self):
+        engines = [
+            EngineResult("alpha", "/alpha", 10, "e2e4", None, [
+                {"rank": 1, "depth": 10, "score_type": "cp", "score": 100, "pv": ["e2e4"]},
+                {"rank": 2, "depth": 10, "score_type": "cp", "score": 50, "pv": ["d2d4"]},
+            ]),
+            EngineResult("beta", "/beta", 10, "d2d4", None, [
+                {"rank": 1, "depth": 10, "score_type": "mate", "score": 4, "pv": ["d2d4"]},
+                {"rank": 2, "depth": 10, "score_type": "cp", "score": -700, "pv": ["c2c4"]},
+            ]),
+        ]
+        summary = diversity_summary(engines)
+        self.assertEqual(summary["candidate_union_size"], 3)
+        self.assertFalse(summary["all_bestmoves_agree"])
+        self.assertEqual(summary["pairwise"][0]["shared_candidates"], 1)
+        self.assertAlmostEqual(summary["pairwise"][0]["jaccard_overlap"], 1 / 3)
+        self.assertTrue(summary["pairwise"][0]["bestmove_agreement"] is False)
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
