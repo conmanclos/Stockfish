@@ -1,9 +1,12 @@
+import os
+import sys
+import tempfile
 import unittest
 
 import chess
 
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
-                                  parse_info_lines, validate_result)
+                                  parse_info_lines, UciProcess, validate_result)
 
 
 class ResearchHarnessTests(unittest.TestCase):
@@ -72,6 +75,38 @@ class ResearchHarnessTests(unittest.TestCase):
             "info string searching",
         ])
         self.assertEqual(parsed, [])
+
+    def test_fake_uci_engine_completes_handshake_and_analysis(self):
+        source = """#!${sys.executable}
+import sys
+for raw in sys.stdin:
+    command = raw.strip()
+    if command == "uci":
+        print("id name TestEngine", flush=True)
+        print("id author ResearchHarness", flush=True)
+        print("uciok", flush=True)
+    elif command == "isready":
+        print("readyok", flush=True)
+    elif command.startswith("go "):
+        print("info depth 8 multipv 1 score cp 22 nodes 500 pv e2e4 e7e5", flush=True)
+        print("bestmove e2e4 ponder e7e5", flush=True)
+    elif command == "quit":
+        break
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            executable = os.path.join(directory, "fake_uci.py")
+            with open(executable, "w", encoding="utf-8") as handle:
+                handle.write(source)
+            os.chmod(executable, 0o755)
+            with UciProcess("fake", executable, timeout=2) as engine:
+                result = engine.analyze(chess.STARTING_FEN, 1, 25, 1, 16)
+                self.assertEqual(engine.identity["name"], "TestEngine")
+                self.assertEqual(engine.identity["author"], "ResearchHarness")
+            validate_result(result, chess.Board())
+            self.assertEqual(result.bestmove, "e2e4")
+            self.assertEqual(result.ponder, "e7e5")
+            self.assertEqual(result.lines[0]["nodes"], 500)
+
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
         with self.assertRaises(Exception):
