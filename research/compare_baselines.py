@@ -39,6 +39,10 @@ def network_fingerprint(manifest: dict) -> dict:
 def compare(baseline: dict, candidate: dict) -> dict:
     base_metrics = baseline["bench"]["metrics"]
     cand_metrics = candidate["bench"]["metrics"]
+    base_runs = baseline["bench"].get("runs", [])
+    candidate_runs = candidate["bench"].get("runs", [])
+    base_node_counts = [item["metrics"].get("nodes") for item in base_runs]
+    candidate_node_counts = [item["metrics"].get("nodes") for item in candidate_runs]
     base_nps = base_metrics.get("nodes_per_second")
     cand_nps = cand_metrics.get("nodes_per_second")
     nps_change = (
@@ -70,6 +74,9 @@ def compare(baseline: dict, candidate: dict) -> dict:
         "same_network_hashes": bool(base_networks)
         and base_networks == candidate_networks
         and all(value is not None for value in base_networks.values()),
+        "same_bench_run_count": len(base_runs) == len(candidate_runs),
+        "baseline_nodes_consistent": len(set(base_node_counts)) <= 1,
+        "candidate_nodes_consistent": len(set(candidate_node_counts)) <= 1,
         "same_bench_node_count": base_metrics.get("nodes") == cand_metrics.get("nodes"),
         "both_compiler_runs_succeeded": baseline["engine"]["compiler"].get("returncode") == 0
         and candidate["engine"]["compiler"].get("returncode") == 0,
