@@ -64,6 +64,8 @@ class UciProcess:
         self.identity: dict[str, str] = {}
         self.available_options: dict[str, str] = {}
         self.configured_options: dict[str, str] = {}
+        self.send_lock = threading.Lock()
+        self.search_lock = threading.Lock()
 
     def __enter__(self) -> "UciProcess":
         self.proc = subprocess.Popen(
@@ -83,8 +85,6 @@ class UciProcess:
                 elif line.startswith("option name ") and " type " in line:
                     option_name = line[len("option name "):].split(" type ", 1)[0]
                     self.available_options[option_name.lower()] = option_name
-            self.send("isready")
-            self.until(lambda line: line == "readyok")
             return self
         except Exception:
             self.__exit__(None, None, None)
@@ -101,8 +101,9 @@ class UciProcess:
     def send(self, command: str) -> None:
         if not self.proc or self.proc.poll() is not None or not self.proc.stdin:
             raise EngineError(f"{self.name}: engine process is not running")
-        self.proc.stdin.write(command + "\n")
-        self.proc.stdin.flush()
+        with self.send_lock:
+            self.proc.stdin.write(command + "\n")
+            self.proc.stdin.flush()
 
     def until(self, predicate, timeout: float | None = None) -> list[str]:
         deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
@@ -131,9 +132,14 @@ class UciProcess:
         self.configured_options[actual_name] = rendered
         return True
 
+    def stop(self) -> None:
+        with self.search_lock:
+            self.send("stop")
+
     def analyze(self, fen: str, multipv: int, movetime_ms: int,
                 threads: int, hash_mb: int, custom_options: dict[str, str] | None = None,
-                searchmoves: list[str] | None = None) -> EngineResult:
+                searchmoves: list[str] | None = None, new_game: bool = True,
+                stop_event: threading.Event | None = None) -> EngineResult:
         if searchmoves:
             board = chess.Board(fen)
             for token in searchmoves:
@@ -150,15 +156,17 @@ class UciProcess:
         for option_name, option_value in (custom_options or {}).items():
             if not self.set_option(option_name, option_value):
                 raise EngineError(f"{self.name}: requested UCI option {option_name!r} is not advertised")
-        self.send("ucinewgame")
+        if new_game:
+            self.send("ucinewgame")
         self.send("isready")
         self.until(lambda line: line == "readyok")
         self.send(f"position fen {fen}")
         started = time.monotonic()
-        if searchmoves:
-            self.send(f"go movetime {movetime_ms} searchmoves " + " ".join(searchmoves))
-        else:
-            self.send(f"go movetime {movetime_ms}")
+        go_command = (f"go movetime {movetime_ms} searchmoves " + " ".join(searchmoves)) if searchmoves else f"go movetime {movetime_ms}"
+        with self.search_lock:
+            if stop_event is not None and stop_event.is_set():
+                raise EngineError(f"{self.name}: search cancelled before start")
+            self.send(go_command)
         output = self.until(lambda line: line.startswith("bestmove "))
         elapsed = round((time.monotonic() - started) * 1000)
         best = next(line for line in reversed(output) if line.startswith("bestmove "))
