@@ -40,7 +40,7 @@ python3 -m unittest discover -s tests -p 'test_engine_lab.py' -v
 python3 research/capture_baseline.py --help
 ```
 
-GitHub Actions runs the unit tests and a fake-UCI end-to-end protocol test on Ubuntu and macOS with Python 3.11 and 3.12. The test engine verifies the handshake, readiness, search response, identity capture, PV parsing, and orderly process shutdown.
+GitHub Actions runs the unit tests and a fake-UCI end-to-end protocol test on Ubuntu and macOS with Python 3.11 and 3.12. It also builds the unchanged Stockfish source, runs a real analysis and baseline capture, builds a pinned Fastchess revision, and runs a two-game identical-engine plumbing match. The identical-engine match validates the tournament workflow only; it is not a strength result.
 
 ## Paired playing-strength tests
 
