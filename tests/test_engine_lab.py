@@ -13,7 +13,7 @@ from research.make_opening_book import generate_epd
 from research.run_strength_test import build_command
 from research.run_suite import load_epd_positions, summarize_positions
 from research.verify_candidate_union import collect_candidates, summarize as summarize_candidate_union
-from research.compare_baselines import compare as compare_baselines
+from research.compare_baselines import compare as compare_baselines, paired_benchmark
 from research.capture_baseline import parse_macos_hardware_summary
 from research.portfolio_engine import allocate_time_ms, parse_go, parse_position
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
@@ -394,6 +394,28 @@ Hardware UUID: PRIVATE-UUID
         self.assertGreater(clock_generation, 0)
         self.assertGreater(clock_judge, 0)
         self.assertAlmostEqual(clock_generation / (clock_generation + clock_judge), 0.60, delta=0.02)
+
+
+    def test_paired_benchmark_alternates_engines_and_checks_nodes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fake = (
+                "#!/bin/sh\n"
+                "echo 'Total time (ms) : 1000'\n"
+                "echo 'Nodes searched : 1000'\n"
+                "echo 'Nodes/second : 1000'\n"
+            )
+            baseline = root / "baseline-engine"
+            candidate = root / "candidate-engine"
+            baseline.write_text(fake, encoding="utf-8")
+            candidate.write_text(fake, encoding="utf-8")
+            baseline.chmod(0o755)
+            candidate.chmod(0o755)
+            result = paired_benchmark(str(baseline), str(candidate), 2, 5)
+            self.assertTrue(result["successful"])
+            self.assertTrue(result["all_nodes_equal"])
+            self.assertEqual(result["runs_per_engine"], 2)
+            self.assertEqual(result["median_paired_nps_change_percent"], 0)
 
     def test_engine_spec_requires_name_and_path(self):
         self.assertEqual(parse_engine("sf=/tmp/sf"), ("sf", "/tmp/sf"))
