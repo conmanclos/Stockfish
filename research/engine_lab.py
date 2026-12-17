@@ -138,6 +138,10 @@ class UciProcess:
         with self.search_lock:
             self.send("stop")
 
+    def ready(self) -> None:
+        self.send("isready")
+        self.until(lambda line: line == "readyok")
+
     def analyze(self, fen: str, multipv: int, movetime_ms: int,
                 threads: int, hash_mb: int, custom_options: dict[str, str] | None = None,
                 searchmoves: list[str] | None = None, new_game: bool = True,
