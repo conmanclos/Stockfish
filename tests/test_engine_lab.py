@@ -6,7 +6,7 @@ import unittest
 import chess
 
 from research.engine_lab import (EngineError, EngineResult, aggregate, parse_engine,
-                                  parse_info_lines, UciProcess, validate_result)
+                                  UciProcess, parse_info_lines, validate_result)
 
 
 class ResearchHarnessTests(unittest.TestCase):
@@ -52,7 +52,6 @@ class ResearchHarnessTests(unittest.TestCase):
         self.assertFalse(any(board.legal_moves))
         validate_result(EngineResult("test", "/test", 1, "(none)", None, []), board)
 
-
     def test_info_parser_keeps_deepest_complete_record_per_rank(self):
         lines = [
             "info depth 12 multipv 1 score cp 18 nodes 1000 nps 50000 wdl 300 400 300 pv e2e4 e7e5",
@@ -77,7 +76,7 @@ class ResearchHarnessTests(unittest.TestCase):
         self.assertEqual(parsed, [])
 
     def test_fake_uci_engine_completes_handshake_and_analysis(self):
-        source = """#!${sys.executable}
+        source = f"""#!{sys.executable}
 import sys
 for raw in sys.stdin:
     command = raw.strip()
