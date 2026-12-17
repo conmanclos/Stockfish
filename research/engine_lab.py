@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Reproducible, rank-only multi-engine analysis harness.
+
+This tool collects independent UCI analyses. It deliberately does not average
+centipawn scores across engines: those scales are not guaranteed to be
+comparable. Its portfolio ranking is Borda-style and is a research signal,
+not a claim that the selected move is objectively best.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterable
+
+try:
+    import chess
+except ImportError:
+    raise SystemExit("Missing dependency: install with 'python3 -m pip install -r requirements-research.txt'")
+
+INFO_SCORE = re.compile(r"\bscore\s+(cp|mate)\s+(-?\d+)")
+INFO_DEPTH = re.compile(r"\bdepth\s+(\d+)")
+INFO_MULTIPV = re.compile(r"\bmultipv\s+(\d+)")
+INFO_PV = re.compile(r"\bpv\s+(.+)$")
+
+
+class EngineError(RuntimeError):
+    pass
+
+
+@dataclass
+class EngineResult:
+    name: str
+    path: str
+    elapsed_ms: int
+    bestmove: str
+    ponder: str | None
+    lines: list[dict]
+
+
+class UciProcess:
+    def __init__(self, name: str, executable: str, timeout: float):
+        self.name = name
+        self.executable = executable
+        self.timeout = timeout
+        self.proc: subprocess.Popen[str] | None = None
+        self.lines: queue.Queue[str | None] = queue.Queue()
+        self.reader: threading.Thread | None = None
+
+    def __enter__(self) -> "UciProcess":
+        self.proc = subprocess.Popen(
+            [self.executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, bufsize=1,
+        )
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+        self.send("uci")
+        self.until(lambda line: line == "uciok")
+        self.send("isready")
+        self.until(lambda line: line == "readyok")
+        return self
+
+    def _read(self) -> None:
+        assert self.proc and self.proc.stdout
+        try:
+            for line in self.proc.stdout:
+                self.lines.put(line.strip())
+        finally:
+            self.lines.put(None)
+
+    def send(self, command: str) -> None:
+        if not self.proc or self.proc.poll() is not None or not self.proc.stdin:
+            raise EngineError(f"{self.name}: engine process is not running")
+        self.proc.stdin.write(command + "\n")
+        self.proc.stdin.flush()
+
+    def until(self, predicate, timeout: float | None = None) -> list[str]:
+        deadline = time.monotonic() + (self.timeout if timeout is None else timeout)
+        seen: list[str] = []
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise EngineError(f"{self.name}: timed out waiting for UCI response")
+            try:
+                line = self.lines.get(timeout=remaining)
+            except queue.Empty:
+                raise EngineError(f"{self.name}: timed out waiting for UCI response")
+            if line is None:
+                code = self.proc.poll() if self.proc else None
+                raise EngineError(f"{self.name}: engine exited unexpectedly (code {code})")
+            seen.append(line)
+            if predicate(line):
+                return seen
+
+    def analyze(self, fen: str, multipv: int, movetime_ms: int,
+                threads: int, hash_mb: int) -> EngineResult:
+        self.send(f"setoption name Threads value {threads}")
+        self.send(f"setoption name Hash value {hash_mb}")
+        self.send(f"setoption name MultiPV value {multipv}")
+        self.send("ucinewgame")
+        self.send("isready")
+        self.until(lambda line: line == "readyok")
+        self.send(f"position fen {fen}")
+        started = time.monotonic()
+        self.send(f"go movetime {movetime_ms}")
+        output = self.until(lambda line: line.startswith("bestmove "))
+        elapsed = round((time.monotonic() - started) * 1000)
+        best = next(line for line in reversed(output) if line.startswith("bestmove "))
+        tokens = best.split()
+        bestmove = tokens[1] if len(tokens) > 1 else ""
+        ponder = tokens[tokens.index("ponder") + 1] if "ponder" in tokens else None
+
+        latest: dict[int, dict] = {}
+        for line in output:
+            if not line.startswith("info "):
+                continue
+            depth_match, mpv_match = INFO_DEPTH.search(line), INFO_MULTIPV.search(line)
+            score_match, pv_match = INFO_SCORE.search(line), INFO_PV.search(line)
+            if not (depth_match and score_match and pv_match):
+                continue
+            rank = int(mpv_match.group(1)) if mpv_match else 1
+            depth = int(depth_match.group(1))
+            previous = latest.get(rank)
+            if previous is not None and depth < previous["depth"]:
+                continue
+            kind, raw_score = score_match.groups()
+            pv = pv_match.group(1).split()
+            latest[rank] = {
+                "rank": rank, "depth": depth,
+                "score_type": kind, "score": int(raw_score),
+                "pv": pv,
+            }
+
+        if not bestmove:
+            raise EngineError(f"{self.name}: returned an empty bestmove")
+        return EngineResult(self.name, self.executable, elapsed, bestmove, ponder,
+                            [latest[key] for key in sorted(latest)])
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.send("quit")
+                self.proc.wait(timeout=2)
+            except Exception:
+                self.proc.kill()
+                self.proc.wait()
+
+
+def validate_result(result: EngineResult, board: "chess.Board") -> None:
+    try:
+        move = chess.Move.from_uci(result.bestmove)
+    except ValueError as exc:
+        raise EngineError(f"{result.name}: invalid UCI bestmove {result.bestmove!r}") from exc
+    if move not in board.legal_moves:
+        raise EngineError(f"{result.name}: illegal bestmove {result.bestmove} for supplied FEN")
+    for line in result.lines:
+        if not line["pv"]:
+            raise EngineError(f"{result.name}: empty PV at rank {line['rank']}")
+        replay = board.copy()
+        for token in line["pv"]:
+            try:
+                candidate = replay.parse_uci(token)
+            except ValueError as exc:
+                raise EngineError(f"{result.name}: illegal PV move {token!r} at rank {line['rank']}") from exc
+            replay.push(candidate)
+
+
+def aggregate(results: Iterable[EngineResult]) -> list[dict]:
+    """Aggregate ordinal preferences only; never mix engine score units."""
+    scores: dict[str, int] = {}
+    appearances: dict[str, int] = {}
+    firsts: dict[str, int] = {}
+    support: dict[str, list[str]] = {}
+    for result in results:
+        for line in result.lines:
+            move = line["pv"][0]
+            rank = line["rank"]
+            scores[move] = scores.get(move, 0) + max(0, 100 - 10 * (rank - 1))
+            appearances[move] = appearances.get(move, 0) + 1
+            support.setdefault(move, []).append(result.name)
+            if rank == 1:
+                firsts[move] = firsts.get(move, 0) + 1
+    return [
+        {"move": move, "rank_points": points,
+         "first_place_votes": firsts.get(move, 0),
+         "engine_support": appearances[move],
+         "engines": sorted(support[move])}
+        for move, points in sorted(scores.items(),
+                                   key=lambda item: (-item[1], -firsts.get(item[0], 0), item[0]))
+    ]
+
+
+def parse_engine(spec: str) -> tuple[str, str]:
+    if "=" not in spec:
+        raise argparse.ArgumentTypeError("engine must be NAME=/path/to/uci-engine")
+    name, path = spec.split("=", 1)
+    if not name.strip() or not path.strip():
+        raise argparse.ArgumentTypeError("engine name and executable path must be non-empty")
+    return name.strip(), path.strip()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fen", required=True, help="Position in FEN notation")
+    parser.add_argument("--engine", action="append", type=parse_engine, required=True,
+                        metavar="NAME=PATH", help="Repeat for each independent UCI engine")
+    parser.add_argument("--multipv", type=int, default=5)
+    parser.add_argument("--movetime-ms", type=int, default=1500)
+    parser.add_argument("--threads", type=int, default=1)
+    parser.add_argument("--hash-mb", type=int, default=256)
+    parser.add_argument("--timeout", type=float, default=30.0,
+                        help="Maximum UCI response wait in seconds")
+    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
+    args = parser.parse_args()
+
+    if args.multipv < 1 or args.movetime_ms < 1 or args.threads < 1 or args.hash_mb < 1:
+        parser.error("multipv, movetime-ms, threads, and hash-mb must all be positive")
+    board = chess.Board(args.fen)
+    if not board.is_valid():
+        parser.error("FEN describes an invalid chess position")
+
+    results: list[EngineResult] = []
+    for name, executable in args.engine:
+        resolved = str(Path(executable).expanduser())
+        if not Path(resolved).is_file():
+            parser.error(f"engine executable does not exist: {resolved}")
+        try:
+            with UciProcess(name, resolved, args.timeout) as engine:
+                result = engine.analyze(args.fen, args.multipv, args.movetime_ms,
+                                        args.threads, args.hash_mb)
+            validate_result(result, board)
+            results.append(result)
+        except (EngineError, OSError) as exc:
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 2
+
+    report = {
+        "fen": args.fen,
+        "budget": {"movetime_ms_per_engine": args.movetime_ms,
+                   "threads_per_engine": args.threads, "hash_mb_per_engine": args.hash_mb,
+                   "multipv": args.multipv},
+        "aggregation": "ordinal_rank_points_only; engine centipawn/mate scores are preserved, never averaged",
+        "portfolio_ranking": aggregate(results),
+        "engines": [asdict(result) for result in results],
+    }
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print(f"Position: {args.fen}")
+        print("Portfolio candidates (rank points are not centipawns):")
+        for index, candidate in enumerate(report["portfolio_ranking"], 1):
+            print(f"  {index}. {candidate['move']:<6} points={candidate['rank_points']:<4} "
+                  f"firsts={candidate['first_place_votes']} support={candidate['engine_support']}")
+        for result in results:
+            print(f"\n{result.name}: bestmove {result.bestmove} ({result.elapsed_ms} ms)")
+            for line in result.lines:
+                score = f"{line['score_type']} {line['score']}"
+                print(f"  #{line['rank']} depth={line['depth']} score={score} pv={' '.join(line['pv'])}")
+        print("\nResearch note: this ranking is a candidate-prioritization signal, not a verified best-move claim.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
