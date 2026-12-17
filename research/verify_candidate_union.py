@@ -67,26 +67,30 @@ def collect_candidates(analysis: dict, reference_engine: str, top_n: int,
 
 
 def summarize(results: list[dict]) -> dict:
-    if not results:
+    analyzed = [item for item in results if "new_candidates" in item]
+    if not analyzed:
         return {
-            "position_count": 0,
+            "position_count": len(results),
+            "analyzed_position_count": 0,
+            "skipped_position_count": len(results),
             "positions_with_new_candidates": 0,
             "judge_selected_new_candidate_count": 0,
             "judge_changed_reference_bestmove_count": 0,
             "mean_candidate_union_size": None,
         }
-    with_new = [item for item in results if item["new_candidates"]]
-    selected_new = [item for item in results if item["judge_selected_new_candidate"]]
-    changed = [item for item in results if item["judge_bestmove"] != item["reference_bestmove"]]
+    with_new = [item for item in analyzed if item["new_candidates"]]
+    selected_new = [item for item in analyzed if item["judge_selected_new_candidate"]]
+    changed = [item for item in analyzed if item["judge_bestmove"] != item["reference_bestmove"]]
     return {
         "position_count": len(results),
+        "analyzed_position_count": len(analyzed),
+        "skipped_position_count": len(results) - len(analyzed),
         "positions_with_new_candidates": len(with_new),
         "judge_selected_new_candidate_count": len(selected_new),
         "judge_changed_reference_bestmove_count": len(changed),
-        "mean_candidate_union_size": sum(len(item["candidate_union"]) for item in results) / len(results),
+        "mean_candidate_union_size": sum(len(item["candidate_union"]) for item in analyzed) / len(analyzed),
         "new_candidate_selection_rate": len(selected_new) / len(with_new) if with_new else 0.0,
     }
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
