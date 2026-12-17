@@ -72,6 +72,20 @@ def parse_bench_metrics(output: str) -> dict:
     return metrics
 
 
+
+def parse_macos_hardware_summary(output: str) -> dict[str, str]:
+    """Keep useful hardware characteristics while excluding serials and UUIDs."""
+    allowed = {"Model Name", "Model Identifier", "Chip", "Total Number of Cores", "Memory"}
+    summary = {}
+    for line in output.splitlines():
+        if ":" not in line:
+            continue
+        key, value = line.split(":", 1)
+        key = key.strip()
+        if key in allowed:
+            summary[key] = value.strip()
+    return summary
+
 def network_manifest(engine_dir: Path, root: Path, names: dict[str, str]) -> dict:
     output = {}
     for option, filename in names.items():
@@ -128,9 +142,8 @@ def main() -> int:
         "logical_cpu_count": os.cpu_count(),
     }
     if sys.platform == "darwin":
-        cpu["hardware_summary"] = run(
-            ["system_profiler", "SPHardwareDataType"], timeout=30
-        )["output"]
+        hardware = run(["system_profiler", "SPHardwareDataType"], timeout=30)
+        cpu["hardware_summary"] = parse_macos_hardware_summary(hardware["output"])
 
     manifest = {
         "captured_at_utc": datetime.now(timezone.utc).isoformat(),
