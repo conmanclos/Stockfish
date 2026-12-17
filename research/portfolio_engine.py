@@ -62,6 +62,8 @@ def parse_go(command: str) -> tuple[dict[str, int], list[str] | None, set[str]]:
     if "searchmoves" in tokens:
         index = tokens.index("searchmoves")
         searchmoves = tokens[index + 1:]
+        if not searchmoves:
+            raise ValueError("searchmoves requires at least one legal move")
         tokens = tokens[:index]
 
     index = 1
@@ -129,6 +131,24 @@ class PortfolioEngine:
             "Lc0Backend": lc0_backend,
             "Lc0WeightsFile": lc0_weights,
         }
+        try:
+            self.stockfish.set_option("Threads", 1)
+            self.stockfish.set_option("Hash", 256)
+            self.stockfish.set_option("MultiPV", 5)
+            self.stockfish.set_option("UCI_ShowWDL", True)
+            self.stockfish.ready()
+            self.lc0.set_option("Threads", 1)
+            self.lc0.set_option("MultiPV", 5)
+            self.lc0.set_option("UCI_ShowWDL", True)
+            if not self.lc0.set_option("Backend", lc0_backend):
+                raise EngineError("Lc0 does not advertise the Backend option")
+            if lc0_weights and not self.lc0.set_option("WeightsFile", lc0_weights):
+                raise EngineError("Lc0 does not advertise the WeightsFile option")
+            self.lc0.ready()
+        except Exception:
+            self.lc0.__exit__(None, None, None)
+            self.stockfish.__exit__(None, None, None)
+            raise
         self.board = chess.Board()
         self.new_game_pending = True
         self.state_lock = threading.Lock()
@@ -146,14 +166,16 @@ class PortfolioEngine:
         with self.state_lock:
             event = self.stop_event
             thread = self.search_thread
-            if event is not None:
+            active = thread is not None and thread.is_alive()
+            if active and event is not None:
                 event.set()
 
-        for engine in (self.stockfish, self.lc0):
-            try:
-                engine.stop()
-            except EngineError:
-                pass
+        if active:
+            for engine in (self.stockfish, self.lc0):
+                try:
+                    engine.stop()
+                except EngineError:
+                    pass
 
         if wait and thread is not None and thread is not threading.current_thread():
             thread.join(timeout=self.timeout + 5)
