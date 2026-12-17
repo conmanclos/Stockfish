@@ -1,0 +1,44 @@
+name: Research harness tests
+
+on:
+  push:
+    branches:
+      - feat/engine-strength-lab
+    paths:
+      - "research/**"
+      - "tests/test_engine_lab.py"
+      - "requirements-research.txt"
+      - ".github/workflows/research-harness.yml"
+  pull_request:
+    paths:
+      - "research/**"
+      - "tests/test_engine_lab.py"
+      - "requirements-research.txt"
+      - ".github/workflows/research-harness.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  research-harness:
+    name: Research harness (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+        python-version: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install research dependency
+        run: python -m pip install -r requirements-research.txt
+      - name: Run harness unit and UCI integration tests
+        run: python -m unittest discover -s tests -p 'test_engine_lab.py' -v
+      - name: Check CLI help
+        run: python research/engine_lab.py --help
