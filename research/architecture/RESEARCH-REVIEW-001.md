@@ -14,7 +14,7 @@ Lc0 is a genuinely different search/evaluation family: neural policy/value infer
 Sources:
 - https://lczero.org/dev/overview/
 - https://lczero.org/dev/lc0/architecture/
-- https://lczero.org/dev/technical-explanation-of-leela-chess-zero/
+- https://lczero.org/dev/wiki/technical-explanation-of-leela-chess-zero/
 
 ## Ethereal
 
