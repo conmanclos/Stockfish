@@ -67,3 +67,24 @@ The runner checks UCI compliance for both binaries before starting, then uses pa
 For a short plumbing-only pilot, add `--no-sprt --rounds 20`. A pilot is not a strength result. The ten-line opening suite in this repository is for validating the workflow, not for a final superiority claim; final tests should use a large, diverse, established opening book and enough games to reach a statistical decision. Never compare binaries built with different networks, compiler settings, CPU targets, Threads, Hash, or time controls.
 
 The Fastchess runner follows the documented paired-game, opening-book, PGN, and SPRT controls. See the [Fastchess manual](https://github.com/Disservin/fastchess/blob/master/man.md) for the full option reference.
+## Multi-position candidate-diversity experiments
+
+Generate the pilot EPD suite and run multiple UCI engines over every position:
+
+```bash
+python3 research/make_opening_book.py
+python3 research/run_suite.py \
+  --epd research/openings.epd \
+  --engine stockfish=src/stockfish \
+  --engine lc0=/path/to/lc0 \
+  --engine-option lc0:Backend=metal \
+  --engine-option lc0:WeightsFile=/path/to/network.pb.gz \
+  --multipv 5 --total-budget-ms 6000 --threads 1 --hash-mb 256 \
+  --output research/results/candidate-diversity.json
+```
+
+The total requested movetime is per position and is split evenly across engines. With two engines and a 6,000 ms budget, each receives 3,000 ms per position. The suite report preserves each engine's raw scores and PVs, then summarizes best-move agreement, candidate-union size, and pairwise Jaccard overlap across the suite.
+
+Engine-specific settings use `--engine-option ENGINE:OPTION=VALUE`. The harness only sends options the engine advertises and fails if an explicitly requested option is unsupported. This is how to select an Lc0 backend and pin its weights file; backend availability depends on the particular Lc0 build. Lc0 documents `WeightsFile`, `Backend`, `Threads`, `NNCacheSize`, and related UCI controls in its [option reference](https://lczero.org/dev/wiki/lc0-options/). Its Apple-device backends include Metal and ongoing CoreML work, as described in the [2026 backend roadmap](https://lczero.org/contribute/gsoc/2026/).
+
+Candidate diversity is a diagnostic, not a move-selection policy or strength result. Only paired Fastchess games can establish whether using the candidates improves playing strength.
