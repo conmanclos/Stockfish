@@ -22,7 +22,9 @@ The Apple Silicon CI workflow built the pinned official baseline commit and the 
 
 The candidate measured 0.77% lower NPS, within expected benchmark noise. All comparability checks passed, including identical network hashes, compiler configuration, host model, architecture, and node counts.
 
-A preceding single-run comparison appeared to show a large speedup, but the repeated controlled comparison did not reproduce it. The single-run result was therefore treated as measurement noise, not evidence.
+A preceding single-run comparison appeared to show a large speedup, but the repeated controlled comparison did not reproduce it. The single-run result was therefore treated as measurement noise, not evidence. After the source change was reverted, a later comparison of the identical source also showed a 5.6% difference between three contiguous runs per binary. That demonstrated that this runner has meaningful time/order drift even when the binaries contain the same source.
+
+The workflow therefore now performs warmups followed by seven alternating baseline/candidate bench pairs and uses the median pairwise NPS delta. A 3% band is treated as within measurement noise. This paired method is the required gate for future performance patches.
 
 ## Decision
 
