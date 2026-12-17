@@ -41,3 +41,29 @@ python3 research/capture_baseline.py --help
 ```
 
 GitHub Actions runs the unit tests and a fake-UCI end-to-end protocol test on Ubuntu and macOS with Python 3.11 and 3.12. The test engine verifies the handshake, readiness, search response, identity capture, PV parsing, and orderly process shutdown.
+
+## Paired playing-strength tests
+
+Generate the small pilot opening suite:
+
+```bash
+python3 research/make_opening_book.py
+```
+
+Run a paired baseline-versus-candidate SPRT match (replace the paths with your actual binaries and Fastchess executable):
+
+```bash
+python3 research/run_strength_test.py \
+  --fastchess /path/to/fastchess \
+  --baseline /path/to/stockfish-baseline \
+  --candidate /path/to/stockfish-candidate \
+  --openings research/openings.epd \
+  --tc 10+0.1 --rounds 100000 --concurrency 1 \
+  --threads 1 --hash-mb 256
+```
+
+The runner checks UCI compliance for both binaries before starting, then uses paired color-reversed games, the same opening positions, equal engine settings, a fixed random seed, pentanomial reporting, PGN export, and a normalized SPRT with default bounds of 0 and +2 Elo (alpha/beta 0.05). It streams the match output and saves a manifest, logs, PGN, and compliance reports under `research/results/`.
+
+For a short plumbing-only pilot, add `--no-sprt --rounds 20`. A pilot is not a strength result. The ten-line opening suite in this repository is for validating the workflow, not for a final superiority claim; final tests should use a large, diverse, established opening book and enough games to reach a statistical decision. Never compare binaries built with different networks, compiler settings, CPU targets, Threads, Hash, or time controls.
+
+The Fastchess runner follows the documented paired-game, opening-book, PGN, and SPRT controls. See the [Fastchess manual](https://github.com/Disservin/fastchess/blob/master/man.md) for the full option reference.
