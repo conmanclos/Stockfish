@@ -46,6 +46,8 @@ jobs:
           python research/capture_baseline.py --help
           python research/run_strength_test.py --help
           python research/run_suite.py --help
+          python research/verify_candidate_union.py --help
+          bash -n research/run_m1_portfolio.sh
           python research/make_opening_book.py --help
           python research/make_opening_book.py --input research/opening_lines.txt --output "$RUNNER_TEMP/openings.epd"
           python -c 'from pathlib import Path; p=Path(__import__("os").environ["RUNNER_TEMP"])/"openings.epd"; lines=p.read_text().splitlines(); assert len(lines) == 10; print("Validated pilot opening suite")'
@@ -97,7 +99,18 @@ jobs:
             --timeout 60 --output "$RUNNER_TEMP/stockfish-suite.json"
       - name: Verify multi-position suite report
         run: |
-          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-suite.json"); r=json.load(open(p)); assert r["summary"]["position_count"] == 10; assert len(r["positions"]) == 10; print("Multi-position analysis suite passed")'
+          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-suite.json"); r=json.load(open(p)); assert r["summary"]["position_count"] == 10; assert len(r["positions"]) == 10; assert r["positions"][0]["analysis"]["candidate_diversity"]["engine_count"] == 2; print("Multi-position analysis suite passed")'
+      - name: Run constrained candidate-union re-search
+        run: |
+          python research/verify_candidate_union.py \\
+            --suite "$RUNNER_TEMP/stockfish-suite.json" \\
+            --judge src/stockfish --reference-engine stockfish \\
+            --candidate-rank 3 --judge-time-ms 250 --max-multipv 3 \\
+            --threads 1 --hash-mb 64 --timeout 60 \\
+            --output "$RUNNER_TEMP/stockfish-verified.json"
+      - name: Verify constrained re-search report
+        run: |
+          python -c 'import json, os; p=os.path.join(os.environ["RUNNER_TEMP"], "stockfish-verified.json"); r=json.load(open(p)); assert r["summary"]["analyzed_position_count"] == 10; assert len(r["positions"][0]["candidate_union"]) > 0; print("Candidate-union re-search passed")'
       - name: Run paired Fastchess plumbing self-match
         run: |
           python research/run_strength_test.py \
