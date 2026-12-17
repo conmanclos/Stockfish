@@ -88,3 +88,26 @@ The total requested movetime is per position and is split evenly across engines.
 Engine-specific settings use `--engine-option ENGINE:OPTION=VALUE`. The harness only sends options the engine advertises and fails if an explicitly requested option is unsupported. This is how to select an Lc0 backend and pin its weights file; backend availability depends on the particular Lc0 build. Lc0 documents `WeightsFile`, `Backend`, `Threads`, `NNCacheSize`, and related UCI controls in its [option reference](https://lczero.org/dev/wiki/lc0-options/). Its Apple-device backends include Metal and ongoing CoreML work, as described in the [2026 backend roadmap](https://lczero.org/contribute/gsoc/2026/).
 
 Candidate diversity is a diagnostic, not a move-selection policy or strength result. Only paired Fastchess games can establish whether using the candidates improves playing strength.
+## Candidate-union verification
+
+After a multi-engine suite, re-search the union of its top candidates with Stockfish itself:
+
+```bash
+python3 research/verify_candidate_union.py \
+  --suite research/results/candidate-diversity.json \
+  --judge src/stockfish --reference-engine stockfish \
+  --candidate-rank 5 --judge-time-ms 1000 --max-multipv 10 \
+  --threads 1 --hash-mb 256 --output research/results/verified-candidates.json
+```
+
+This does not average Stockfish and Lc0 scores. It extracts legal root moves, constrains the judge engine with UCI `searchmoves`, and lets the judge rank that union using its own evaluation. The report identifies moves absent from the reference engine's original top-N and whether the judge selects any of them. This is still an analysis diagnostic, not a strength result; the complete policy must win paired games.
+
+## One-command Apple Silicon portfolio run
+
+On macOS with Homebrew and an optimized `src/stockfish` binary, run:
+
+```bash
+bash research/run_m1_portfolio.sh
+```
+
+The script installs the Homebrew Lc0 package if it is missing, locates its bundled network, selects the Metal backend, generates the pilot opening suite, and runs the multi-position candidate-diversity analysis. Set `STOCKFISH_BIN` to use another Stockfish binary, or `LC0_WEIGHTS` to pin a different Lc0 network. The bundled Homebrew network is a convenient smoke-test default, not a claim that it is the strongest available Lc0 network.
